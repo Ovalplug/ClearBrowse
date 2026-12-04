@@ -557,43 +557,28 @@ The DNS service should expose a stable interface so Windows, Android and any fut
 - Implement rejection verification.
 - Add cookie management statistics.
 
-## Phase 5 — Windows Application
+## Phase 5 — Windows Standalone DNS Application
 
 - Build .NET DNS service.
 - Implement local DNS proxy.
 - Add IPv4/IPv6 and UDP/TCP.
-- Add Windows DNS configuration management.
+- Add Windows DNS configuration management with explicit user consent.
 - Implement safe restoration.
 - Build desktop interface.
 - Add background service management.
+- Leave existing VPN and network settings unchanged; do not enable Proton or automatic VPN modes.
 
-## Phase 6 — Proton Integration
-
-This phase is important and should happen before finalising the Windows and Android DNS architectures.
-
-- Test Proton Custom DNS on Windows.
-- Test Proton Custom DNS on Android.
-- Test ClearBrowse resolver reachability through Proton.
-- Test NetShield interactions.
-- Test kill switch behaviour.
-- Test DNS leak protection.
-- Build Proton setup guidance.
-- Implement safe automatic mode selection.
-- Confirm behaviour when Proton disconnects unexpectedly.
-
-Do not claim Proton compatibility until these tests pass.
-
-## Phase 7 — Android Application
+## Phase 6 — Android Standalone Application
 
 - Build Android application.
-- Implement standalone DNS filtering.
+- Implement standalone DNS filtering while no competing VPN is active.
 - Implement VPNService.
-- Add Proton-compatible mode.
-- Implement mode selection.
+- Defer Proton-compatible mode and automatic mode selection to the final integration phase.
 - Add Android configuration and statistics.
 - Test network switching and background behaviour.
+- Do not start ClearBrowse VPN when Proton or another VPN is active.
 
-## Phase 8 — Dashboard
+## Phase 7 — Dashboard
 
 - Build Vue 3 dashboard.
 - Add protection overview.
@@ -602,7 +587,27 @@ Do not claim Proton compatibility until these tests pass.
 - Add configuration management.
 - Add statistics.
 
-## Phase 9 — Integration and Release
+## Phase 8 — Optional Backend
+
+- Implement sync or distribution only as an opt-in capability.
+- Keep filtering fully operational offline.
+- Do not collect browsing history or full URLs.
+
+## Phase 9 — Proton Integration (deferred final gate)
+
+This phase happens only after browser, standalone DNS, dashboard, and local flows are complete.
+It must not block the rest of the project.
+
+- Test Proton Custom DNS on Windows and Android.
+- Test ClearBrowse resolver reachability through Proton.
+- Test NetShield interactions, kill switch behaviour, DNS leaks, and unexpected disconnect/reconnect.
+- Build Proton setup guidance.
+- Implement safe automatic mode selection only after the evidence gate passes.
+- Confirm browser-only fallback remains active when integration is unavailable.
+
+Do not claim Proton compatibility until real tests pass.
+
+## Phase 10 — Integration and Release
 
 - Cross-platform testing.
 - Performance optimisation.
@@ -665,12 +670,14 @@ Build in this order:
 1. Shared filtering engine.
 2. Browser extension.
 3. Cookie management.
-4. Windows DNS service.
-5. Proton compatibility testing.
-6. Android application.
-7. Vue dashboard.
-8. Optional backend synchronisation.
+4. Windows standalone DNS service.
+5. Android standalone DNS application.
+6. Vue dashboard.
+7. Optional backend synchronisation.
+8. Proton compatibility testing and integration.
 
-**Important architectural decision:** Proton compatibility must be tested early, not bolted on after the DNS services are complete. The DNS resolver design may need to change depending on how Proton routes custom DNS traffic.
+**Important architectural decision:** Proton compatibility is deferred until final integration, but
+it must not delay the browser or standalone application. Shared interfaces must isolate Proton
+behavior from browser and standalone-DNS implementations.
 
 The primary objective is to create one filtering system that works across all platforms, while allowing Proton VPN to remain the user's active VPN.

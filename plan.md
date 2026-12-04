@@ -13,12 +13,14 @@ safety gate because a later phase depends on it.
 4. Treat system networking and VPN interaction as high-risk. Never disconnect or replace a VPN,
    change system DNS without explicit consent and ownership checks, or claim compatibility based on
    assumptions.
-5. Use deterministic fixtures for unit tests and real-device/manual test records for platform
+5. Proton integration is deferred until final native-DNS integration. Build and ship browser,
+   shared-engine, standalone-DNS, dashboard, and local features independently of Proton success.
+6. Use deterministic fixtures for unit tests and real-device/manual test records for platform
    behavior. Clearly label unverified compatibility.
-6. Preserve the last-known-good configuration/rules on parse, download, persistence, or application
+7. Preserve the last-known-good configuration/rules on parse, download, persistence, or application
    failure.
 
-## Phase 0 — Repository foundation (current scaffold)
+## Phase 0 — Repository foundation (complete)
 
 ### 0.1 Establish repeatable Node tooling
 
@@ -40,7 +42,7 @@ no generated dependency/build output is tracked.
 **Acceptance:** documentation makes no claim that unimplemented filtering or Proton compatibility
 already works.
 
-## Phase 1 — Architecture decisions and risk spikes
+## Phase 1 — Architecture decisions (complete; Proton feasibility deferred)
 
 ### 1.1 Resolve platform and rule-format decisions
 
@@ -55,7 +57,10 @@ already works.
 **Acceptance:** decision records identify scope, limitations, migration costs, and testable
 acceptance criteria; no platform is promised unsupported semantics.
 
-### 1.2 Run Proton/DNS feasibility tests before final native DNS architecture
+**Status:** Complete. The browser, rule-format, shared-contract, and local communication decisions
+are recorded in [docs/architecture-decisions.md](docs/architecture-decisions.md).
+
+### 1.2 Proton/DNS feasibility gate (deferred to final integration)
 
 - Test Proton Custom DNS setup and resolver reachability on supported Windows and Android versions.
 - Verify whether a local resolver is reachable through Proton; specifically test rather than assume
@@ -66,9 +71,15 @@ acceptance criteria; no platform is promised unsupported semantics.
 - If direct reachability is not viable, evaluate a secure deployment path; do not expose an
   unrestricted public resolver.
 
-**Gate:** do not finalize or ship Proton mode, standalone automatic mode selection, or DNS server
-deployment until a tested architecture exists. If feasibility is unresolved, ship browser-only
-behavior and explicit setup guidance rather than unsafe automation.
+**Gate:** do not finalize or ship Proton mode, standalone automatic mode selection, or a third-party
+DNS deployment until a tested architecture exists. If feasibility is unresolved, finish and ship
+browser-only behavior plus explicit setup guidance rather than unsafe automation.
+
+**Status:** Documentation and test matrix are complete, but real-device feasibility remains
+unresolved and intentionally deferred to Phase 12. Standalone browser and native-DNS work may
+continue through Phase 11 behind explicit, platform-neutral interfaces. The evidence template and
+fallback requirements are recorded in [docs/proton-dns-feasibility.md](docs/proton-dns-feasibility.md).
+No Proton or DNS compatibility is claimed until real test records exist.
 
 ## Phase 2 — Shared types, configuration, and test infrastructure
 
@@ -181,7 +192,7 @@ bounded selector behavior is applied.
 **Acceptance:** each integration has positive, negative, ambiguous, and changed-page tests;
 unsupported or unverifiable outcomes are not reported as successful rejection.
 
-## Phase 8 — DNS engine and Windows application
+## Phase 8 — DNS engine and standalone Windows application
 
 ### 8.1 Define and test the resolver boundary
 
@@ -198,26 +209,26 @@ unsupported or unverifiable outcomes are not reported as successful rejection.
 - Restore only owned prior values on stop/uninstall; define crash/reboot recovery and test it.
 - Test admin/non-admin paths, adapter changes, IPv4/IPv6, TCP/UDP, service failure, and uninstall.
 
-**Gate:** do not enable automatic or Proton DNS modes until Phase 1.2 succeeds on supported
-configurations. Otherwise offer browser-only mode and clear status.
+**Gate:** this phase implements only standalone DNS behavior when no competing VPN is active.
+Do not enable automatic or Proton DNS modes. Keep browser filtering as the independent fallback.
+If another VPN is detected, leave it unchanged and do not start or configure a competing DNS service.
 
 **Acceptance:** DNS changes are recoverable and observable; application shutdown or failure does not
 silently leave the machine with unusable DNS or weaken VPN protection.
 
-## Phase 9 — Android application
+## Phase 9 — Standalone Android application
 
 - Scaffold the Kotlin application and local Room-backed configuration.
 - Implement standalone DNS-only `VpnService`; do not route general internet traffic through it.
 - Enforce Android's single-VPN constraint and never start while another VPN is active.
 - Handle VPN permission denial, process death, network changes, battery/background restrictions,
   and safe stop/recovery behavior.
-- Add Proton Custom DNS guidance based on tested Phase 1.2 findings. Never configure Proton
-  without user action.
+- Defer Proton Custom DNS guidance and integration until Phase 12.
 - Test on physical/emulated Android versions with Proton disconnected, connected, reconnecting,
-  and unavailable.
+  and unavailable. An active VPN must not trigger or compete with ClearBrowse DNS filtering.
 
 **Acceptance:** no competing VPN starts; standalone filtering works when eligible; Proton remains
-connected; unsupported remote resolver reachability falls back to browser-only behavior.
+connected and unchanged; unsupported Proton scenarios fall back to browser-only behavior.
 
 ## Phase 10 — Dashboard and local control
 
@@ -244,7 +255,29 @@ available, active, degraded, and unsupported states.
 **Acceptance:** disabling or losing the backend does not disable filtering; data collection is
 explicit, documented, and user controlled.
 
-## Phase 12 — Integration, release, and maintenance
+## Phase 12 — Proton integration (final, gated)
+
+- Run the complete real-device matrix in
+  [docs/proton-dns-feasibility.md](docs/proton-dns-feasibility.md).
+- Record exact Proton, operating-system, app, server, resolver, NetShield, IPv4/IPv6, and
+  kill-switch configurations for every supported case.
+- Add Proton detection and setup guidance only to the tested Windows and Android matrix.
+- Verify loopback, LAN, or restricted remote resolver reachability before advertising a route.
+- Add automatic mode selection only if detection and fallback behavior are proven reliable.
+- If reachability is unresolved, keep browser-only protection and mark Proton/DNS integration
+  unsupported rather than changing VPN or network settings.
+- Test Proton disconnect/reconnect, unavailability, DNS leaks, competing-VPN detection, and
+  fail-safe browser fallback end to end.
+- Do not start a competing VPN or expose an unrestricted public resolver.
+
+**Gate:** this phase may proceed only with reproducible real-device evidence and no unresolved DNS
+leak or network-ownership issue.
+
+**Acceptance:** Proton support applies only to the exact tested matrix; no tested or untested
+scenario silently changes VPN, DNS, routes, or adapters; browser filtering remains active on every
+fallback path.
+
+## Phase 13 — Integration, release, and maintenance
 
 - Run cross-platform compatibility, accessibility, performance, privacy, and security reviews.
 - Test clean install, upgrade, rollback, rule update failure, offline operation, service/app crash,
@@ -263,16 +296,18 @@ scenarios are clearly marked unsupported.
 
 ```text
 Repository foundation
-  -> architecture/risk spikes (especially Proton DNS feasibility)
+  -> architecture decisions
   -> shared types/configuration
   -> rule parser/matcher and lifecycle
   -> browser network filtering
   -> cosmetic filtering and cookie rejection
-  -> Windows DNS and Android DNS, gated by feasibility
-  -> dashboard/local control
-  -> optional backend
-  -> cross-platform release
+  -> standalone Windows and Android DNS
+  -> dashboard and optional backend
+  -> Proton integration, gated by real-device feasibility
+  -> integration/release
 ```
 
-Browser work can proceed while native DNS feasibility is investigated. Native DNS implementation
-must not use a speculative Proton architecture. Optional backend work is intentionally last.
+Browser, shared-engine, standalone-DNS, dashboard, and optional-backend work can proceed without
+Proton evidence. Native DNS implementation must not use a speculative Proton architecture. Proton
+integration is attempted only after standalone delivery paths are complete and gated by real-device
+feasibility.

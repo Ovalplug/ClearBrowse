@@ -7,6 +7,8 @@ annoyances without disrupting Proton VPN.
 > **Project status:** Early scaffold. The design is documented, but the filtering engine,
 > applications, and DNS service are not implemented yet. Do not treat Proton compatibility or any
 > platform feature as available until it has been built and tested.
+> Proton integration is intentionally deferred until final native-DNS integration, so it does not
+> block browser, shared-engine, standalone-DNS, dashboard, or other local features.
 
 ## Principles
 
@@ -46,6 +48,10 @@ apps/
 backend/app/       Optional FastAPI backend (planned)
 docs/
   design-doc.md    Product and technical design
+  architecture-decisions.md
+                   Phase 1 browser, rule, interface, and local communication decisions
+  proton-dns-feasibility.md
+                   Required Proton/DNS test matrix and current feasibility gate status
 packages/
   core/            Shared filtering engine (planned)
   rules/           Rule parsing and management (planned)
@@ -105,7 +111,9 @@ delegate those tasks through Turborepo rather than pretending unimplemented appl
 
 Read [docs/design-doc.md](docs/design-doc.md) for product constraints and architecture. Use
 [plan.md](plan.md) for the incremental implementation sequence, acceptance checks, and dependency
-gates. The highest-risk Proton/DNS assumptions must be tested before finalizing native DNS designs.
+gates. Proton/DNS assumptions are tested in a final gated integration phase, after browser and
+standalone features. Real-device evidence is required before Proton support or automatic DNS mode
+is claimed.
 
 ## Privacy and safety
 
