@@ -112,7 +112,7 @@ versions migrate, and the schema does not contain history or full-URL collection
 migration, JSON validation, round-trip export, no-history/privacy validation, and a platform-
 independent persistence interface.
 
-## Phase 3 — Rule parser, validator, and matcher
+## Phase 3 — Rule parser, validator, and matcher (complete)
 
 ### 3.1 Define safe rule subset
 
@@ -136,6 +136,11 @@ independent persistence interface.
 
 **Acceptance:** the shared implementation is deterministic, bounded, and exposes the same documented
 semantics to each adapter. DNS adapters consume only domain-representable rules.
+
+**Status:** Complete. The shared rules package now provides bounded parsing, stable diagnostics,
+IDN/IPv4 normalization, cosmetic/network validation, domain/request matching, and user/list
+precedence. The supported syntax and limits are documented in
+[docs/rule-subset.md](docs/rule-subset.md).
 
 ## Phase 4 — Rule lifecycle and first-party lists
 

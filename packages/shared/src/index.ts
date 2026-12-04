@@ -17,6 +17,36 @@ export interface ParsedRule {
   readonly sourceLine: number;
   readonly domainScope?: readonly string[];
   readonly domainRepresentable: boolean;
+  readonly network?: ParsedNetworkRule;
+  readonly cosmetic?: ParsedCosmeticRule;
+}
+
+export type NetworkRuleMode = 'domain' | 'url' | 'pattern';
+
+export interface ParsedNetworkRule {
+  readonly mode: NetworkRuleMode;
+  readonly pattern: string;
+  readonly anchorStart: boolean;
+  readonly anchorEnd: boolean;
+  readonly options: readonly NetworkRuleOption[];
+}
+
+export type NetworkRuleOption =
+  | 'document'
+  | 'image'
+  | 'script'
+  | 'stylesheet'
+  | 'xhr'
+  | 'subdocument'
+  | 'websocket'
+  | 'third-party'
+  | 'not-third-party';
+
+export interface ParsedCosmeticRule {
+  readonly selector: string;
+  readonly domains: readonly string[];
+  readonly exception: boolean;
+  readonly extended: boolean;
 }
 
 export type ParseDiagnosticCode =

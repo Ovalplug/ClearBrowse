@@ -54,7 +54,7 @@ docs/
                    Required Proton/DNS test matrix and current feasibility gate status
 packages/
   core/            Shared filtering engine package skeleton
-  rules/           Rule contract and management package skeleton
+  rules/           Safe rule parser, validator, and matcher
   cookies/         Consent handling (planned)
   site-cleanup/    Cosmetic filtering (planned)
   shared/          Shared types and utilities

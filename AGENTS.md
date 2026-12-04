@@ -4,6 +4,8 @@ Read [docs/design-doc.md](docs/design-doc.md) for product requirements and [plan
 the staged implementation sequence. The repository is an early scaffold: distinguish implemented
 behavior from planned behavior in code, tests, and documentation.
 
+use vscode ask questions tool if clarification is required for anything (ask normally if tool is unavailable)
+
 ## Architecture and boundaries
 
 - Keep reusable rule parsing, normalization, matching, and platform-neutral filtering logic in
