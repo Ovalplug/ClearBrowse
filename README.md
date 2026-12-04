@@ -1,2 +1,123 @@
 # ClearBrowse
-Local-first ad blocking, tracker protection, cookie consent rejection and annoyance removal, without interfering with Proton VPN.
+
+ClearBrowse is a local-first privacy and content-blocking project for browsers, Windows, and
+Android. Its goal is to block ads and trackers, reject cookie consent where possible, and remove
+annoyances without disrupting Proton VPN.
+
+> **Project status:** Early scaffold. The design is documented, but the filtering engine,
+> applications, and DNS service are not implemented yet. Do not treat Proton compatibility or any
+> platform feature as available until it has been built and tested.
+
+## Principles
+
+- **VPN-safe:** Never disconnect or replace an existing VPN, or silently change network settings.
+- **Local-first and private:** Core filtering must work offline; browsing history and full URLs are
+  not collected or uploaded.
+- **Browser filtering is independent:** The extension must work even when device-wide DNS filtering
+  is unavailable.
+- **Safe fallback:** If DNS integration cannot be verified, retain browser filtering and explain the
+  limitation rather than weakening network or VPN protection.
+- **Rules are data:** Downloaded filter rules must be validated and must never execute arbitrary
+  JavaScript.
+
+## Planned architecture
+
+| Component                         | Planned technology           | Responsibility                                                  |
+| --------------------------------- | ---------------------------- | --------------------------------------------------------------- |
+| Shared filtering engine and rules | TypeScript                   | Parse, validate, normalize, match, and compile rules            |
+| Browser extension                 | TypeScript and WebExtensions | Network filtering, cosmetic cleanup, and consent rejection      |
+| Dashboard                         | Vue 3 and TypeScript         | Local settings, protection status, and rule management          |
+| Windows app                       | C# / .NET                    | Device-wide DNS filtering and Windows integration               |
+| Android app                       | Kotlin                       | Device-wide DNS filtering when no other VPN is active           |
+| Optional backend                  | FastAPI                      | Future optional sync/distribution; never required for filtering |
+
+The extension remains independent of native DNS filtering. Windows and Android must not run a
+competing VPN when Proton is active. Proton Custom DNS, NetShield interactions, resolver reachability,
+and DNS leak behavior require real compatibility testing before support is claimed.
+
+## Repository map
+
+```text
+apps/
+  dashboard/       Vue dashboard (planned)
+  extension/       Browser extension (planned)
+  android/         Android app (planned; native project)
+  windows/         Windows app (planned; native project)
+backend/app/       Optional FastAPI backend (planned)
+docs/
+  design-doc.md    Product and technical design
+packages/
+  core/            Shared filtering engine (planned)
+  rules/           Rule parsing and management (planned)
+  cookies/         Consent handling (planned)
+  site-cleanup/    Cosmetic filtering (planned)
+  shared/          Shared types and utilities (planned)
+  config/          Shared configuration (planned)
+services/dns/      DNS service (planned)
+rules/             First-party rule-list categories
+plan.md            Incremental implementation plan
+AGENTS.md          Repository-specific contributor and agent guidance
+```
+
+The TypeScript projects use a pnpm workspace and Turborepo. Android, Windows, and the Python
+backend are native projects and are not Node workspace packages.
+
+## Prerequisites
+
+- Node.js `22.23.3` (see `.nvmrc`)
+- Corepack (included with supported Node distributions) and pnpm `12.26.0`
+- Git
+
+On Windows with nvm-windows:
+
+```powershell
+nvm install 22.23.3
+nvm use 22.23.3
+corepack enable
+```
+
+Then from the repository root:
+
+```powershell
+pnpm install
+```
+
+Corepack reads the pinned `packageManager` version from `package.json`. Once
+`pnpm-lock.yaml` is committed, use `pnpm install --frozen-lockfile` for repeatable CI installs.
+
+## Common commands
+
+```powershell
+pnpm build         # Build workspace packages that define a build task
+pnpm dev           # Run available development tasks
+pnpm test          # Run available workspace tests
+pnpm lint          # Run available workspace lint tasks
+pnpm typecheck     # Run available workspace typecheck tasks
+pnpm format        # Format supported files with Prettier
+pnpm format:check  # Check formatting without modifying files
+```
+
+The scaffold currently has no runnable application packages, so build, test, lint, and typecheck
+tasks will become meaningful as their workspace projects are added. The root scripts intentionally
+delegate those tasks through Turborepo rather than pretending unimplemented applications exist.
+
+## Development sequence
+
+Read [docs/design-doc.md](docs/design-doc.md) for product constraints and architecture. Use
+[plan.md](plan.md) for the incremental implementation sequence, acceptance checks, and dependency
+gates. The highest-risk Proton/DNS assumptions must be tested before finalizing native DNS designs.
+
+## Privacy and safety
+
+- No mandatory account, cloud service, or telemetry.
+- Do not log full URLs or browsing histories.
+- Do not silently alter DNS/network settings or claim VPN compatibility without evidence.
+- Do not expose an unrestricted DNS resolver to the public internet.
+- Preserve the last known working rules and fall back safely when an update or DNS integration
+  fails.
+
+## Contributing
+
+Follow [AGENTS.md](AGENTS.md) for repository-wide implementation requirements. Keep platform-specific
+code in its owning project, shared filtering logic in TypeScript packages, and update relevant tests
+and documentation whenever behavior or setup changes.
