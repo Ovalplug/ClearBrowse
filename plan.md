@@ -81,7 +81,7 @@ continue through Phase 11 behind explicit, platform-neutral interfaces. The evid
 fallback requirements are recorded in [docs/proton-dns-feasibility.md](docs/proton-dns-feasibility.md).
 No Proton or DNS compatibility is claimed until real test records exist.
 
-## Phase 2 — Shared types, configuration, and test infrastructure
+## Phase 2 — Shared types, configuration, and test infrastructure (complete)
 
 ### 2.1 Create the shared package skeleton
 
@@ -90,6 +90,10 @@ No Proton or DNS compatibility is claimed until real test records exist.
 - Configure package exports and TypeScript project references/build output consistently.
 - Establish Vitest conventions, fixtures, and a CI check that installs with the lockfile and runs
   formatting, tests, type checks, and builds.
+
+**Status:** Complete. Strict TypeScript manifests, exports, build outputs, Vitest conventions,
+workspace fixtures, and CI validation are established for `packages/shared`, `packages/config`,
+`packages/rules`, and `packages/core`.
 
 ### 2.2 Define versioned local configuration
 
@@ -103,6 +107,10 @@ No Proton or DNS compatibility is claimed until real test records exist.
 
 **Acceptance:** valid data round-trips, invalid or unsafe values are rejected, supported prior
 versions migrate, and the schema does not contain history or full-URL collection fields.
+
+**Status:** Complete. The first versioned local configuration is implemented with legacy schema
+migration, JSON validation, round-trip export, no-history/privacy validation, and a platform-
+independent persistence interface.
 
 ## Phase 3 — Rule parser, validator, and matcher
 

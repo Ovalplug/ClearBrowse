@@ -198,6 +198,32 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(vite@8.4.1)
 
+  packages/config:
+    dependencies:
+      '@clearbrowse/shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  packages/core:
+    dependencies:
+      '@clearbrowse/config':
+        specifier: workspace:*
+        version: link:../config
+      '@clearbrowse/rules':
+        specifier: workspace:*
+        version: link:../rules
+      '@clearbrowse/shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  packages/rules:
+    dependencies:
+      '@clearbrowse/shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  packages/shared: {}
+
 packages:
 
   '@jridgewell/resolve-uri@3.1.3':

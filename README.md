@@ -53,12 +53,12 @@ docs/
   proton-dns-feasibility.md
                    Required Proton/DNS test matrix and current feasibility gate status
 packages/
-  core/            Shared filtering engine (planned)
-  rules/           Rule parsing and management (planned)
+  core/            Shared filtering engine package skeleton
+  rules/           Rule contract and management package skeleton
   cookies/         Consent handling (planned)
   site-cleanup/    Cosmetic filtering (planned)
-  shared/          Shared types and utilities (planned)
-  config/          Shared configuration (planned)
+  shared/          Shared types and utilities
+  config/          Versioned local configuration and validation
 services/dns/      DNS service (planned)
 rules/             First-party rule-list categories
 plan.md            Incremental implementation plan
