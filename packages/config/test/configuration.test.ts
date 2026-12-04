@@ -70,6 +70,28 @@ describe('versioned local configuration', () => {
     );
   });
 
+  it('accepts list provenance and update metadata and rejects invalid intervals', () => {
+    const withProvenance: ClearBrowseConfiguration = {
+      ...validConfiguration,
+      ruleLists: [
+        {
+          ...validConfiguration.ruleLists[0]!,
+          category: 'ads',
+          license: 'UNLICENSED',
+          updateIntervalHours: 24,
+          lastAttemptedUpdateAt: '2026-12-04T20:00:00.000Z',
+        },
+      ],
+    };
+    expect(validateConfiguration(withProvenance).ok).toBe(true);
+
+    const invalid = {
+      ...withProvenance,
+      ruleLists: [{ ...withProvenance.ruleLists[0], updateIntervalHours: 0 }],
+    };
+    expect(validateConfiguration(invalid).ok).toBe(false);
+  });
+
   it('reports invalid JSON', () => {
     expect(parseConfiguration('{')).toEqual({
       ok: false,

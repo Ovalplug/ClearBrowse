@@ -6,14 +6,20 @@ export interface ProtectionPreferences {
   readonly malware: boolean;
 }
 
+export type RuleListCategory = 'ads' | 'trackers' | 'cookies' | 'annoyances' | 'malware' | 'custom';
+
 export interface RuleListMetadata {
   readonly id: string;
   readonly name: string;
   readonly enabled: boolean;
   readonly source: 'first-party' | 'community';
+  readonly category?: RuleListCategory;
   readonly version: string;
+  readonly license?: string;
+  readonly updateIntervalHours?: number;
   readonly checksum?: string;
   readonly attribution: string;
+  readonly lastAttemptedUpdateAt?: string;
   readonly lastSuccessfulUpdateAt?: string;
 }
 
@@ -102,6 +108,13 @@ const isNonNegativeInteger = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
 const isString = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+const isRuleListCategory = (value: unknown): value is RuleListCategory =>
+  value === 'ads' ||
+  value === 'trackers' ||
+  value === 'cookies' ||
+  value === 'annoyances' ||
+  value === 'malware' ||
+  value === 'custom';
 
 const isIsoTimestamp = (value: unknown): value is string =>
   typeof value === 'string' &&
@@ -185,9 +198,13 @@ function validateRuleLists(
         'name',
         'enabled',
         'source',
+        'category',
         'version',
+        'license',
+        'updateIntervalHours',
         'checksum',
         'attribution',
+        'lastAttemptedUpdateAt',
         'lastSuccessfulUpdateAt',
       ],
       path,
@@ -199,7 +216,13 @@ function validateRuleLists(
       !isBoolean(item.enabled) ||
       (item.source !== 'first-party' && item.source !== 'community') ||
       !isString(item.version) ||
-      !isString(item.attribution)
+      !isString(item.attribution) ||
+      (item.category !== undefined && !isRuleListCategory(item.category)) ||
+      (item.license !== undefined && !isString(item.license)) ||
+      (item.updateIntervalHours !== undefined &&
+        (!Number.isSafeInteger(item.updateIntervalHours) ||
+          (item.updateIntervalHours as number) < 1 ||
+          (item.updateIntervalHours as number) > 8760))
     ) {
       diagnostics.push(diagnostic('INVALID_VALUE', path, 'Invalid rule-list metadata'));
       return null;
@@ -211,9 +234,13 @@ function validateRuleLists(
       return null;
     }
     const lastSuccessfulUpdateAt = item.lastSuccessfulUpdateAt;
-    if (lastSuccessfulUpdateAt !== undefined && !isIsoTimestamp(lastSuccessfulUpdateAt)) {
+    const lastAttemptedUpdateAt = item.lastAttemptedUpdateAt;
+    if (
+      (lastSuccessfulUpdateAt !== undefined && !isIsoTimestamp(lastSuccessfulUpdateAt)) ||
+      (lastAttemptedUpdateAt !== undefined && !isIsoTimestamp(lastAttemptedUpdateAt))
+    ) {
       diagnostics.push(
-        diagnostic('INVALID_VALUE', `${path}.lastSuccessfulUpdateAt`, 'Expected an ISO timestamp'),
+        diagnostic('INVALID_VALUE', path, 'Update timestamps must be ISO timestamps'),
       );
       return null;
     }
@@ -225,7 +252,15 @@ function validateRuleLists(
       source: item.source,
       version: item.version,
       attribution: item.attribution,
+      ...(isRuleListCategory(item.category) ? { category: item.category } : {}),
+      ...(item.license === undefined ? {} : { license: item.license as string }),
+      ...(item.updateIntervalHours === undefined
+        ? {}
+        : { updateIntervalHours: item.updateIntervalHours as number }),
       ...(checksum === undefined ? {} : { checksum }),
+      ...(lastAttemptedUpdateAt === undefined
+        ? {}
+        : { lastAttemptedUpdateAt: lastAttemptedUpdateAt as string }),
       ...(lastSuccessfulUpdateAt === undefined ? {} : { lastSuccessfulUpdateAt }),
     });
   }

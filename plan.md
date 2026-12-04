@@ -142,7 +142,7 @@ IDN/IPv4 normalization, cosmetic/network validation, domain/request matching, an
 precedence. The supported syntax and limits are documented in
 [docs/rule-subset.md](docs/rule-subset.md).
 
-## Phase 4 — Rule lifecycle and first-party lists
+## Phase 4 — Rule lifecycle and first-party lists (complete; templates contain no active rules)
 
 - Define provenance, license/attribution, update interval, checksum, and version metadata per list.
 - Add first-party ClearBrowse list format and review process for ads, trackers, cookie consent,
@@ -154,6 +154,13 @@ precedence. The supported syntax and limits are documented in
 
 **Acceptance:** invalid or unavailable updates do not replace working rules; list origin and
 attribution are inspectable; community redistribution is documented.
+
+**Status:** Complete for the shared lifecycle and list format. Provenance, license/attribution,
+category, update interval, checksum, version, timestamps, strict whole-list validation, temporary
+staging, atomic activation contract, offline loading, and explicit failure results are implemented.
+The six checked-in first-party category documents are empty and disabled by default; no community
+lists are bundled. Platform fetch/storage adapters and legal approval of distributable rule content
+remain future work. See [docs/rule-lifecycle.md](docs/rule-lifecycle.md).
 
 ## Phase 5 — Browser extension: network filtering
 

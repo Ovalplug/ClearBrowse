@@ -52,6 +52,9 @@ docs/
                    Phase 1 browser, rule, interface, and local communication decisions
   proton-dns-feasibility.md
                    Required Proton/DNS test matrix and current feasibility gate status
+  rule-subset.md   Supported and rejected rule syntax
+  rule-lifecycle.md
+                   List metadata, validation, activation, and redistribution review process
 packages/
   core/            Shared filtering engine package skeleton
   rules/           Safe rule parser, validator, and matcher
@@ -60,7 +63,7 @@ packages/
   shared/          Shared types and utilities
   config/          Versioned local configuration and validation
 services/dns/      DNS service (planned)
-rules/             First-party rule-list categories
+rules/             Empty, disabled first-party category templates (no active rules yet)
 plan.md            Incremental implementation plan
 AGENTS.md          Repository-specific contributor and agent guidance
 ```

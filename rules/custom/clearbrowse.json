@@ -1,0 +1,7 @@
+{
+  "format": "clearbrowse-rule-list",
+  "formatVersion": 1,
+  "id": "clearbrowse-custom",
+  "version": "0.1.0",
+  "rules": []
+}

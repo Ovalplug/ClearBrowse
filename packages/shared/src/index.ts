@@ -7,6 +7,9 @@ export interface RuleSource {
   readonly version: string;
   readonly checksum: string;
   readonly attribution: string;
+  readonly license?: string;
+  readonly category?: 'ads' | 'trackers' | 'cookies' | 'annoyances' | 'malware' | 'custom';
+  readonly updateIntervalHours?: number;
 }
 
 export interface ParsedRule {
