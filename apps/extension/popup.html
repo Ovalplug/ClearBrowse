@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ClearBrowse</title>
+    <style>
+      body {
+        width: 280px;
+        margin: 0;
+        padding: 16px;
+        color: #17212b;
+        font:
+          14px/1.45 system-ui,
+          sans-serif;
+      }
+
+      h1 {
+        margin: 0 0 12px;
+        font-size: 18px;
+      }
+
+      #status {
+        margin-bottom: 12px;
+      }
+
+      #details {
+        color: #52616f;
+        font-size: 12px;
+      }
+
+      label {
+        display: block;
+        margin: 14px 0 4px;
+        font-weight: 600;
+      }
+
+      input,
+      select {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 32px;
+      }
+
+      textarea {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 120px;
+        resize: vertical;
+        font:
+          12px/1.4 ui-monospace,
+          monospace;
+      }
+
+      #site-allowlist {
+        padding-left: 20px;
+      }
+
+      #site-allowlist li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 6px 0;
+        overflow-wrap: anywhere;
+      }
+
+      button {
+        width: 100%;
+        min-height: 36px;
+        margin-top: 8px;
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>ClearBrowse</h1>
+    <p id="status" role="status">Checking local protection status…</p>
+    <p id="details"></p>
+    <button id="toggle" type="button" disabled>Loading</button>
+    <h2>Request-origin exception</h2>
+    <p>
+      Allow requests initiated by pages on a domain. Direct navigation to that domain may still be
+      blocked by a domain rule.
+    </p>
+    <label for="site-domain">Site that initiates requests</label>
+    <input id="site-domain" type="text" autocomplete="off" placeholder="example.com" />
+    <button id="allow-site" type="button">Allow requests from this site</button>
+    <ul id="site-allowlist" aria-label="Request-origin exceptions"></ul>
+    <h2>Destination-domain rule</h2>
+    <p>These rules match requests sent to the domain, regardless of which site initiates them.</p>
+    <label for="domain-rule-domain">Destination domain</label>
+    <input
+      id="domain-rule-domain"
+      type="text"
+      autocomplete="off"
+      placeholder="example.com"
+      maxlength="253"
+    />
+    <label for="domain-rule-action">Action</label>
+    <select id="domain-rule-action">
+      <option value="block">Block requests</option>
+      <option value="allow">Allow requests</option>
+    </select>
+    <label for="domain-rule-scope">Request scope</label>
+    <select id="domain-rule-scope">
+      <option value="all">All request types</option>
+      <option value="document">Top-level navigation only</option>
+    </select>
+    <button id="add-domain-rule" type="button">Add rule to editor</button>
+    <p>Review the generated rule below, then validate and apply it.</p>
+    <label for="rules">Advanced local network rules</label>
+    <textarea
+      id="rules"
+      maxlength="262144"
+      spellcheck="false"
+      aria-describedby="rules-help"
+    ></textarea>
+    <p id="rules-help">Paste supported ABP-style rules. No lists are bundled or downloaded.</p>
+    <p id="rules-result" role="status"></p>
+    <button id="apply-rules" type="button">Validate and apply rules</button>
+    <script type="module" src="src/popup.js"></script>
+  </body>
+</html>

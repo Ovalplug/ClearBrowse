@@ -139,4 +139,40 @@ describe('domain and request matcher', () => {
       ).action,
     ).toBe('block');
   });
+
+  it('matches unanchored wildcard patterns as URL substrings', () => {
+    const result = parseRuleList('tracker*.example.com', { source });
+    expect(
+      matchRules(
+        {
+          hostname: 'example.com',
+          url: 'https://cdn.example.com/tracker-123.example.com.js',
+          resourceType: 'script',
+          scheme: 'https',
+        },
+        { rules: result.rules },
+      ).action,
+    ).toBe('block');
+  });
+
+  it('honors resource-type and explicit party constraints', () => {
+    const result = parseRuleList('||ads.example^$script,third-party', { source });
+    const baseRequest = {
+      hostname: 'ads.example',
+      url: 'https://ads.example/script.js',
+      resourceType: 'script' as const,
+      scheme: 'https' as const,
+    };
+
+    expect(
+      matchRules({ ...baseRequest, resourceType: 'document' }, { rules: result.rules }).action,
+    ).toBe('none');
+    expect(matchRules(baseRequest, { rules: result.rules }).action).toBe('none');
+    expect(
+      matchRules({ ...baseRequest, isThirdParty: false }, { rules: result.rules }).action,
+    ).toBe('none');
+    expect(matchRules({ ...baseRequest, isThirdParty: true }, { rules: result.rules }).action).toBe(
+      'block',
+    );
+  });
 });

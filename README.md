@@ -4,11 +4,12 @@ ClearBrowse is a local-first privacy and content-blocking project for browsers, 
 Android. Its goal is to block ads and trackers, reject cookie consent where possible, and remove
 annoyances without disrupting Proton VPN.
 
-> **Project status:** Early scaffold. The design is documented, but the filtering engine,
-> applications, and DNS service are not implemented yet. Do not treat Proton compatibility or any
-> platform feature as available until it has been built and tested.
-> Proton integration is intentionally deferred until final native-DNS integration, so it does not
-> block browser, shared-engine, standalone-DNS, dashboard, or other local features.
+> **Project status:** Phases 0–4 are implemented in the shared TypeScript workspace. Phase 5 has a
+> buildable Manifest V3 extension with a local rule editor, compiler, per-site exceptions, and
+> emergency disable. No rules are bundled, and Chrome, Edge, and Firefox runtime behavior still
+> needs real-browser integration testing. Cosmetic filtering, cookie handling, native DNS, dashboard,
+> and Proton integration are not implemented. Proton integration remains deferred until the final
+> gated native-DNS phase.
 
 ## Principles
 
@@ -27,7 +28,7 @@ annoyances without disrupting Proton VPN.
 | Component                         | Planned technology           | Responsibility                                                  |
 | --------------------------------- | ---------------------------- | --------------------------------------------------------------- |
 | Shared filtering engine and rules | TypeScript                   | Parse, validate, normalize, match, and compile rules            |
-| Browser extension                 | TypeScript and WebExtensions | Network filtering, cosmetic cleanup, and consent rejection      |
+| Browser extension                 | TypeScript and WebExtensions | Local network-rule filtering and browser controls               |
 | Dashboard                         | Vue 3 and TypeScript         | Local settings, protection status, and rule management          |
 | Windows app                       | C# / .NET                    | Device-wide DNS filtering and Windows integration               |
 | Android app                       | Kotlin                       | Device-wide DNS filtering when no other VPN is active           |
@@ -42,7 +43,7 @@ and DNS leak behavior require real compatibility testing before support is claim
 ```text
 apps/
   dashboard/       Vue dashboard (planned)
-  extension/       Browser extension (planned)
+  extension/       MV3 browser extension (runtime verification pending)
   android/         Android app (planned; native project)
   windows/         Windows app (planned; native project)
 backend/app/       Optional FastAPI backend (planned)
@@ -56,7 +57,7 @@ docs/
   rule-lifecycle.md
                    List metadata, validation, activation, and redistribution review process
 packages/
-  core/            Shared filtering engine package skeleton
+  core/            Shared filtering engine
   rules/           Safe rule parser, validator, and matcher
   cookies/         Consent handling (planned)
   site-cleanup/    Cosmetic filtering (planned)
@@ -64,6 +65,8 @@ packages/
   config/          Versioned local configuration and validation
 services/dns/      DNS service (planned)
 rules/             Empty, disabled first-party category templates (no active rules yet)
+docs/browser-extension.md
+                   Extension build, install, permissions, and verification notes
 plan.md            Incremental implementation plan
 AGENTS.md          Repository-specific contributor and agent guidance
 ```
@@ -91,8 +94,7 @@ Then from the repository root:
 pnpm install
 ```
 
-Corepack reads the pinned `packageManager` version from `package.json`. Once
-`pnpm-lock.yaml` is committed, use `pnpm install --frozen-lockfile` for repeatable CI installs.
+Corepack reads the pinned `packageManager` version from `package.json`. Use `pnpm install --frozen-lockfile` for repeatable installs.
 
 ## Common commands
 
@@ -104,11 +106,13 @@ pnpm lint          # Run available workspace lint tasks
 pnpm typecheck     # Run available workspace typecheck tasks
 pnpm format        # Format supported files with Prettier
 pnpm format:check  # Check formatting without modifying files
+pnpm --filter @clearbrowse/extension build:firefox # Build Firefox MV3 package
 ```
 
-The scaffold currently has no runnable application packages, so build, test, lint, and typecheck
-tasks will become meaningful as their workspace projects are added. The root scripts intentionally
-delegate those tasks through Turborepo rather than pretending unimplemented applications exist.
+`pnpm build` builds the Chromium extension and shared TypeScript packages. The Firefox bundle is
+built separately because its Manifest V3 background entry point differs. See
+[docs/browser-extension.md](docs/browser-extension.md) before loading either package. The extension
+has not yet been verified in a real Chrome, Edge, or Firefox installation.
 
 ## Development sequence
 

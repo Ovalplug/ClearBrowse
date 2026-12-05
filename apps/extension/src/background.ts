@@ -1,0 +1,128 @@
+import {
+  applyNetworkRules,
+  readProtectionStatus,
+  setProtectionEnabled,
+  updateSiteAllowlist,
+} from './controller.js';
+import { getWebExtensionApi } from './browser-api.js';
+import { createExtensionStateStore, MAX_LOCAL_RULE_TEXT_CHARACTERS } from './state.js';
+import { parseRuleList } from '@clearbrowse/rules';
+import type { RuleSource } from '@clearbrowse/shared';
+
+interface StatusMessage {
+  readonly type: 'status';
+}
+
+interface SetEnabledMessage {
+  readonly type: 'set-enabled';
+  readonly enabled: boolean;
+}
+
+interface SetRulesMessage {
+  readonly type: 'set-rules';
+  readonly ruleText: string;
+}
+
+interface RulesMessage {
+  readonly type: 'rules';
+}
+
+interface SetSiteAllowlistMessage {
+  readonly type: 'set-site-allowlist';
+  readonly domain: string;
+  readonly allowed: boolean;
+}
+
+const localRuleSource: RuleSource = {
+  id: 'clearbrowse-local',
+  kind: 'user',
+  version: '1',
+  checksum: 'local-user-input',
+  attribution: 'Rules entered locally by the user',
+  category: 'custom',
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isMessage(
+  value: unknown,
+): value is
+  StatusMessage | SetEnabledMessage | SetRulesMessage | RulesMessage | SetSiteAllowlistMessage {
+  return (
+    isRecord(value) &&
+    (value.type === 'status' ||
+      value.type === 'rules' ||
+      (value.type === 'set-enabled' && typeof value.enabled === 'boolean') ||
+      (value.type === 'set-rules' && typeof value.ruleText === 'string') ||
+      (value.type === 'set-site-allowlist' &&
+        typeof value.domain === 'string' &&
+        typeof value.allowed === 'boolean'))
+  );
+}
+
+const extension = getWebExtensionApi();
+const api = extension.namespace.declarativeNetRequest;
+const store = createExtensionStateStore(extension.namespace.storage.local);
+
+extension.namespace.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!isMessage(message)) {
+    sendResponse({ ok: false, errorCode: 'INVALID_MESSAGE' });
+    return false;
+  }
+
+  const response =
+    message.type === 'status'
+      ? readProtectionStatus(api, store).then((status) => ({ ok: true, status }))
+      : message.type === 'rules'
+        ? store
+            .load()
+            .then((loaded) =>
+              loaded.ok
+                ? { ok: true, ruleText: loaded.state.ruleText }
+                : { ok: false, errorCode: loaded.code },
+            )
+        : message.type === 'set-enabled'
+          ? setProtectionEnabled(api, store, message.enabled).then(async (result) => ({
+              ok: true,
+              result,
+              status: await readProtectionStatus(api, store),
+            }))
+          : message.type === 'set-site-allowlist'
+            ? updateSiteAllowlist(api, store, message.domain, message.allowed).then(
+                async (result) => ({
+                  ok: true,
+                  result,
+                  status: await readProtectionStatus(api, store),
+                }),
+              )
+            : (() => {
+                if (message.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS) {
+                  return Promise.resolve({ ok: false, errorCode: 'RULE_TEXT_LIMIT_EXCEEDED' });
+                }
+                const parsed = parseRuleList(message.ruleText, {
+                  source: localRuleSource,
+                  limits: { maxListCharacters: MAX_LOCAL_RULE_TEXT_CHARACTERS, maxRules: 5000 },
+                });
+                if (parsed.diagnostics.length > 0) {
+                  return Promise.resolve({
+                    ok: false,
+                    errorCode: 'RULE_LIST_INVALID',
+                    diagnostics: parsed.diagnostics,
+                  });
+                }
+                return applyNetworkRules(api, store, parsed.rules, {
+                  ruleText: message.ruleText,
+                }).then(async (result) => ({
+                  ok: true,
+                  result,
+                  status: await readProtectionStatus(api, store),
+                }));
+              })();
+
+  void response
+    .then(sendResponse)
+    .catch(() => sendResponse({ ok: false, errorCode: 'EXTENSION_OPERATION_FAILED' }));
+  return true;
+});

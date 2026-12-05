@@ -1,0 +1,69 @@
+import type { CompilerDiagnostic } from '@clearbrowse/shared';
+
+export type DnrResourceType =
+  | 'main_frame'
+  | 'sub_frame'
+  | 'stylesheet'
+  | 'script'
+  | 'image'
+  | 'xmlhttprequest'
+  | 'websocket'
+  | 'other';
+
+export interface DnrCondition {
+  readonly urlFilter?: string;
+  readonly resourceTypes?: readonly DnrResourceType[];
+  readonly initiatorDomains?: readonly string[];
+  readonly requestDomains?: readonly string[];
+  readonly domainType?: 'firstParty' | 'thirdParty';
+}
+
+export interface DnrRule {
+  readonly id: number;
+  readonly priority: number;
+  readonly action: { readonly type: 'allow' | 'block' };
+  readonly condition: DnrCondition;
+}
+
+export interface DnrCompilationResult {
+  readonly rules: readonly DnrRule[];
+  readonly appliedRuleIds: readonly string[];
+  readonly diagnostics: readonly CompilerDiagnostic[];
+}
+
+export interface DeclarativeNetRequestApi {
+  getDynamicRules(): Promise<readonly DnrRule[]>;
+  updateDynamicRules(options: {
+    readonly removeRuleIds: readonly number[];
+    readonly addRules: readonly DnrRule[];
+  }): Promise<void>;
+}
+
+export interface ExtensionLocalState {
+  readonly schemaVersion: 1;
+  readonly enabled: boolean;
+  readonly siteAllowlist: readonly string[];
+  readonly ruleText: string;
+  readonly dynamicRules: readonly DnrRule[];
+}
+
+export type ExtensionStateLoadResult =
+  | { readonly ok: true; readonly state: ExtensionLocalState; readonly isNew: boolean }
+  | { readonly ok: false; readonly code: 'STORAGE_READ_FAILED' | 'INVALID_LOCAL_STATE' };
+
+export interface ExtensionStateStore {
+  load(): Promise<ExtensionStateLoadResult>;
+  save(state: ExtensionLocalState): Promise<void>;
+}
+
+export type ProtectionControlState =
+  'active' | 'inactive-no-rules' | 'disabled' | 'rules-still-active' | 'unavailable' | 'failed';
+
+export interface ProtectionStatus {
+  readonly state: ProtectionControlState;
+  readonly enabled: boolean | null;
+  readonly configuredRuleCount: number;
+  readonly appliedRuleCount: number;
+  readonly siteAllowlist: readonly string[];
+  readonly errorCode?: string;
+}

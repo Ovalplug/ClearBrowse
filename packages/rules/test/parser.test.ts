@@ -22,11 +22,11 @@ describe('safe rule parser', () => {
 
   it('rejects executable and unsupported syntax', () => {
     const result = parseRuleList(
-      'javascript:alert(1)\n||example.com^$replace\n/example\\/test/\n||example.com^$ping',
+      'javascript:alert(1)\n||example.com^$replace\n/example\\/test/\n||example.com^$ping\n|https://example.com^path',
       { source },
     );
     expect(result.rules).toHaveLength(0);
-    expect(result.diagnostics.length).toBeGreaterThanOrEqual(3);
+    expect(result.diagnostics.length).toBeGreaterThanOrEqual(4);
   });
 
   it('normalizes Unicode domains to IDN ASCII', () => {
@@ -63,12 +63,35 @@ describe('safe rule parser', () => {
   });
 
   it('supports bounded wildcard patterns and domain options', () => {
-    const result = parseRuleList(
-      '||tracker*.example.com^$script,domain=example.com|another.example',
-      { source },
-    );
+    const result = parseRuleList('tracker*.example.com$script,domain=example.com|another.example', {
+      source,
+    });
     expect(result.rules).toHaveLength(1);
     expect(result.rules[0]?.domainScope).toEqual(['example.com', 'another.example']);
+  });
+
+  it('preserves rules with different options and deduplicates equivalent option sets', () => {
+    const result = parseRuleList(
+      '||ads.example^$script\n||ads.example^$image\n||tracker.example^$script,image\n||tracker.example^$image,script',
+      { source },
+    );
+    expect(result.diagnostics).toEqual([]);
+    expect(result.rules).toHaveLength(3);
+    expect(result.rules[0]?.network?.options).toEqual(['script']);
+    expect(result.rules[1]?.network?.options).toEqual(['image']);
+  });
+
+  it('rejects negative domain scopes and lossy domain-anchored patterns', () => {
+    const result = parseRuleList(
+      '||tracker.example^$domain=~example.com\n||tracker*.example.com^\n||example.com/path',
+      { source },
+    );
+    expect(result.rules).toHaveLength(0);
+    expect(result.diagnostics.map(({ code }) => code)).toEqual([
+      'INVALID_DOMAIN',
+      'UNSUPPORTED_SYNTAX',
+      'UNSUPPORTED_SYNTAX',
+    ]);
   });
 
   it('parses representative large lists deterministically', () => {

@@ -1,10 +1,10 @@
 # Phase 1 Architecture Decisions
 
-**Status:** Proposed
+**Status:** Decisions recorded; implementation status varies by phase
 **Scope:** Browser targeting, rule formats, shared contracts, and local application communication
 
-These decisions are implementation inputs for later phases. They do not claim that any browser,
-DNS, VPN, or dashboard behavior has been implemented.
+These decisions guide implementation. Browser extension code is now present, but browser-runtime
+behavior is not claimed as verified until the manual integration matrix passes.
 
 ## 1. Browser and WebExtension targets
 
@@ -26,6 +26,8 @@ DNS, VPN, or dashboard behavior has been implemented.
 ### Firefox
 
 - Use the appropriate WebExtensions APIs and Firefox-specific manifest adaptation.
+- Build a separate MV3 manifest using module background scripts; target Firefox 128 and newer
+  conservatively until the APIs and quotas are verified in a real browser.
 - Preserve the shared rule semantics; do not make Firefox compilation the source of truth.
 - Verify Manifest V3 support, storage behavior, rule limits, and API availability at the pinned
   Firefox version used for testing.
@@ -39,6 +41,9 @@ DNS, VPN, or dashboard behavior has been implemented.
 - Unsupported browser APIs or quotas are visible in status output.
 - Browser protection remains usable if the native DNS service is unavailable.
 
+The extension package builds a Chromium bundle (Chrome 120 minimum; also intended for Chromium Edge)
+and a separate Firefox bundle. These are build targets, not a verified browser support declaration.
+
 Migration cost: changing browser manifests or permission models requires browser integration
 retesting and an explicit storage/upgrade migration if extension identifiers or local schemas change.
 
@@ -49,20 +54,19 @@ be rejected with a stable source-line diagnostic.
 
 ### Supported initially
 
-| Syntax                                        | Meaning                                                           |
-| --------------------------------------------- | ----------------------------------------------------------------- |
-| `                                             |                                                                   | example.com^` | Block a domain and its subdomains |
-| `                                             | https://example.com/path                                          | `             | Exact or anchored URL pattern     |
-| `@@                                           |                                                                   | example.com^` | Allow/exception rule              |
-| `@@\|https://example.com/path\|`              | Anchored allow/exception rule                                     |
-| `example.com##.selector`                      | Cosmetic selector for an exact domain                             |
-| `example.com#?#.selector`                     | Cosmetic selector containing a constrained supported pseudo-class |
-| `domain=example.com\|another.example`         | Restrict a rule to a set of domain contexts                       |
-| Basic network separator and wildcard patterns | Match bounded request patterns                                    |
-| Basic resource options                        | Compile only options the target adapter explicitly supports       |
+| Syntax                                              | Meaning                                                           |
+| --------------------------------------------------- | ----------------------------------------------------------------- |
+| <code>&#124;&#124;example.com^</code>               | Block a domain and its subdomains                                 |
+| <code>&#124;https://example.com/path&#124;</code>   | Exact or anchored URL pattern                                     |
+| <code>@@&#124;&#124;example.com^</code>             | Allow/exception rule                                              |
+| `example.com##.selector`                            | Cosmetic selector for an exact domain                             |
+| `example.com#?#.selector`                           | Cosmetic selector containing a constrained supported pseudo-class |
+| `$domain=example.com\|another.example`              | Restrict a rule to positive domain contexts                       |
+| Terminal domain separator and bounded URL wildcards | Match documented request patterns                                 |
+| Basic resource options                              | Compile only options the target adapter explicitly supports       |
 
-The precise grammar and limits will be frozen during Phase 3. The engine must represent parsed
-rules independently of browser-specific compilation.
+The precise grammar and limits are recorded in [docs/rule-subset.md](rule-subset.md). The engine
+represents parsed rules independently of browser-specific compilation.
 
 ### Rejected initially
 
@@ -73,6 +77,9 @@ rules independently of browser-specific compilation.
 - Nested, recursive, encrypted, or otherwise executable list syntax.
 - Unknown or conflicting options.
 - Rules that exceed documented line, list, nesting, parse-time, or platform-rule limits.
+- Separator syntax inside URL/path patterns; only a terminal domain separator is accepted.
+- Negative domain scopes, domain-anchored wildcards, and domain-anchored URL paths until their
+  semantics are represented explicitly by the shared matcher and every browser compiler.
 
 Source files and individual lines are data. Rule content must never be passed to `eval`,
 `Function`, a shell, or an unsafe dynamic execution API.
@@ -140,6 +147,7 @@ interface MatchRequest {
   hostname: string;
   url: string;
   topLevelHostname?: string;
+  isThirdParty?: boolean;
   resourceType: string;
   port?: number;
   scheme: 'http' | 'https';

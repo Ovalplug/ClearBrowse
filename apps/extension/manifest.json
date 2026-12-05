@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "ClearBrowse",
+  "version": "0.1.0",
+  "description": "Local browser network filtering.",
+  "minimum_chrome_version": "120",
+  "permissions": ["declarativeNetRequest", "storage"],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "ClearBrowse",
+    "default_popup": "popup.html"
+  }
+}

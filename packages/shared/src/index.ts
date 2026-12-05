@@ -63,12 +63,14 @@ export interface ParseDiagnostic {
 }
 
 export type MatchScheme = 'http' | 'https';
-export type MatchResourceType = 'document' | 'image' | 'script' | 'stylesheet' | 'xhr' | 'other';
+export type MatchResourceType =
+  'document' | 'image' | 'script' | 'stylesheet' | 'xhr' | 'subdocument' | 'websocket' | 'other';
 
 export interface MatchRequest {
   readonly hostname: string;
   readonly url: string;
   readonly topLevelHostname?: string;
+  readonly isThirdParty?: boolean;
   readonly resourceType: MatchResourceType;
   readonly port?: number;
   readonly scheme: MatchScheme;

@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "ClearBrowse",
+  "version": "0.1.0",
+  "description": "Local browser network filtering.",
+  "permissions": ["declarativeNetRequest", "storage"],
+  "background": {
+    "scripts": ["src/background.js"],
+    "type": "module"
+  },
+  "action": {
+    "default_title": "ClearBrowse",
+    "default_popup": "popup.html"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "clearbrowse@ovalplug.example",
+      "strict_min_version": "128.0"
+    }
+  }
+}

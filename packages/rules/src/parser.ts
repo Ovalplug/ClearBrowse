@@ -18,7 +18,7 @@ export const RULE_LIMITS = {
 
 export interface ParseRuleListOptions {
   readonly source: RuleSource;
-  readonly limits?: Partial<typeof RULE_LIMITS>;
+  readonly limits?: Partial<Record<keyof typeof RULE_LIMITS, number>>;
 }
 
 export interface RuleParseResult {
@@ -37,6 +37,16 @@ function normalizedDomain(value: string): string | null {
   if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(trimmed)) return trimmed;
   try {
     const url = new URL(`http://${trimmed}`);
+    if (
+      url.port ||
+      url.username ||
+      url.password ||
+      url.pathname !== '/' ||
+      url.search ||
+      url.hash
+    ) {
+      return null;
+    }
     const hostname = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
     if (!hostname || hostname.length > 253 || /[\s/@]/u.test(hostname)) return null;
     return hostname;
@@ -59,9 +69,10 @@ function diagnostic(
 function parseDomainScope(raw: string): readonly string[] | null {
   const items = raw
     .split('|')
-    .map((item) => item.trim().replace(/^~/, '').toLowerCase())
+    .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
   if (items.length === 0 || items.length > RULE_LIMITS.maxDomainScope) return null;
+  if (items.some((item) => item.startsWith('~'))) return null;
   const domains: string[] = [];
   for (const item of items) {
     const domain = normalizedDomain(item);
@@ -298,6 +309,7 @@ export function parseRuleList(input: string, options: ParseRuleListOptions): Rul
       }
     }
 
+    const domainAnchor = base.startsWith('||');
     const anchorStart = base.startsWith('|');
     const anchorEnd = base.endsWith('|') && !base.endsWith('||');
     if (base.startsWith('||')) base = base.slice(2);
@@ -308,12 +320,44 @@ export function parseRuleList(input: string, options: ParseRuleListOptions): Rul
       diagnostics.push(diagnostic('MALFORMED', lineNumber, 'Empty rule pattern'));
       continue;
     }
+    if (domainAnchor && (base.includes('*') || base.includes('/'))) {
+      diagnostics.push(
+        diagnostic(
+          'UNSUPPORTED_SYNTAX',
+          lineNumber,
+          'Domain-anchored wildcards and URL paths are not supported',
+        ),
+      );
+      continue;
+    }
     if (base.includes('^')) {
-      base = base.replace(/\^/gu, '');
+      if (
+        !base.endsWith('^') ||
+        base.indexOf('^') !== base.length - 1 ||
+        base.includes('*') ||
+        base.includes('/')
+      ) {
+        diagnostics.push(
+          diagnostic(
+            'UNSUPPORTED_SYNTAX',
+            lineNumber,
+            'Separator syntax is supported only at the end of domain rules',
+          ),
+        );
+        continue;
+      }
+      base = base.slice(0, -1);
     }
     let mode: ParsedNetworkRule['mode'] = 'pattern';
     let domain: string | null = null;
-    if (
+    if (domainAnchor) {
+      domain = normalizedDomain(base);
+      if (!domain) {
+        diagnostics.push(diagnostic('INVALID_DOMAIN', lineNumber, 'Invalid domain pattern'));
+        continue;
+      }
+      mode = 'domain';
+    } else if (
       !anchorStart &&
       !anchorEnd &&
       !base.includes('*') &&
@@ -356,7 +400,11 @@ export function parseRuleList(input: string, options: ParseRuleListOptions): Rul
       anchorEnd,
       options: networkOptions,
     };
-    const normalized = `${exception ? '@@' : ''}${network.mode === 'domain' ? '||' : anchorStart ? '|' : ''}${pattern}${anchorEnd ? '|' : ''}${domainScope ? `$domain=${domainScope.join('|')}` : ''}`;
+    const normalizedOptions = [
+      ...new Set(networkOptions),
+      ...(domainScope === undefined ? [] : [`domain=${domainScope.join('|')}`]),
+    ].sort();
+    const normalized = `${exception ? '@@' : ''}${network.mode === 'domain' ? '||' : anchorStart ? '|' : ''}${pattern}${anchorEnd ? '|' : ''}${normalizedOptions.length > 0 ? `$${normalizedOptions.join(',')}` : ''}`;
     const id = `${options.source.id}:${lineNumber}`;
     if (seen.has(normalized)) continue;
     seen.add(normalized);

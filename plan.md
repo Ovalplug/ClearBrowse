@@ -174,12 +174,20 @@ remain future work. See [docs/rule-lifecycle.md](docs/rule-lifecycle.md).
 
 ### 5.2 Add browser compatibility
 
-- Implement Firefox-specific API adaptation without changing shared matcher semantics.
+- Build a Firefox-specific manifest and bundle without changing shared matcher semantics.
 - Validate Chrome, Edge, and Firefox behavior and document API/quotas/feature differences.
 - Add upgrade, storage corruption, rule quota, offline, and extension disable/re-enable tests.
 
 **Acceptance:** browser filtering functions without DNS services or backend; controls accurately
 reflect applied rules; failures are visible and do not claim protection is active when it is not.
+
+**Status:** The extension implementation, local user-supplied rule flow, bounded storage validation,
+per-site exceptions, emergency control, DNR compiler, Chromium/Firefox bundles, and unit tests are
+implemented. No filter lists are bundled. Unit tests cover compiler precedence, quota/unsupported
+diagnostics, corrupted state, update rollback, disable/re-enable, and truthful inactive status.
+Phase 5 remains open until the documented Chrome, Edge, and Firefox integration checks pass; no
+real-browser integration check has been verified in the current environment. See
+[docs/browser-extension.md](docs/browser-extension.md).
 
 ## Phase 6 — Cosmetic filtering
 

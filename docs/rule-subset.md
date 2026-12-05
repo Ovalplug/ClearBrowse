@@ -16,18 +16,24 @@ content is never executed.
 
 ## Supported network rules
 
-| Syntax                                                                           | Supported behavior             |
-| -------------------------------------------------------------------------------- | ------------------------------ |
-| `                                                                                |                                | example.com^` | Exact domain and subdomains |
-| `example.com`                                                                    | Exact domain and subdomains    |
-| `@@                                                                              |                                | example.com^` | Exception/allow rule        |
-| `\|https://example.com/path\|`                                                   | Start/end anchored URL pattern |
-| `*` in a URL pattern                                                             | Bounded wildcard               |
-| `$domain=...`                                                                    | Domain context restrictions    |
-| `$script,image,stylesheet,document,xhr,subdocument,websocket,third-party,~3p,3p` | Bounded resource options       |
+| Syntax                                                                           | Supported behavior                   |
+| -------------------------------------------------------------------------------- | ------------------------------------ |
+| <code>&#124;&#124;example.com^</code>                                            | Exact domain and subdomains          |
+| `example.com`                                                                    | Exact domain and subdomains          |
+| <code>@@&#124;&#124;example.com^</code>                                          | Exception/allow rule                 |
+| <code>&#124;https://example.com/path&#124;</code>                                | Start/end anchored URL pattern       |
+| `*` in a URL pattern                                                             | Bounded wildcard                     |
+| `$domain=...`                                                                    | Positive domain context restrictions |
+| `$script,image,stylesheet,document,xhr,subdocument,websocket,third-party,~3p,3p` | Bounded resource options             |
+
+The `^` separator is currently accepted only as the final character of a domain rule. Separator
+patterns inside URL/path patterns, domain-anchored wildcards, and domain-anchored URL paths are
+rejected rather than approximated. Negative `$domain=~...` scopes are also rejected.
 
 IPv4 and normalized IPv6 literals are accepted. Domain names are lowercased and converted to
 punycode when the platform URL parser provides an IDN representation.
+The shared matcher honors resource-type options. Party-constrained rules require callers to provide
+`MatchRequest.isThirdParty`; without that context, those rules are treated as non-applicable.
 
 ## Supported cosmetic rules
 

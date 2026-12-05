@@ -1,0 +1,81 @@
+# Browser Extension
+
+The Phase 5 extension implements local network-rule filtering through Manifest V3
+`declarativeNetRequest`. It does not depend on ClearBrowse DNS services or a backend.
+
+## Current behavior
+
+- Paste a supported rule list into the popup. Input is validated before replacing the active rules;
+  invalid input leaves the last-known-good rules in place.
+- The extension stores the pasted rule text, compiled DNR rules, enable state, and manually managed
+  per-site exceptions in browser-local storage.
+- The popup distinguishes request-origin exceptions (requests initiated by the listed site) from
+  destination-domain rules (requests sent to a domain). A domain-rule builder can block or allow all
+  request types, or top-level navigation only, without typing filter syntax. Generated rules are
+  added to the editor and must be validated and applied.
+- The advanced rule editor accepts the documented ABP-style syntax. Allow rules written there apply
+  to matching destination requests regardless of their initiator.
+- Use the emergency-disable control to remove this extension's dynamic rules. Re-enabling restores
+  the last saved compiled rules.
+- Protection status compares installed rules with the saved snapshot. It distinguishes active,
+  disabled, unavailable, failed, and no-blocking-rules states.
+- Filtering is network-only. Cosmetic rules are not applied by this phase and are reported by the
+  compiler. There are no built-in rule lists; checked-in list templates are empty and disabled.
+- Rule input is bounded to 256 KiB and 5,000 parsed rules. The compiler uses a conservative
+  5,000-rule dynamic-rule cap; actual browser quotas may be lower.
+- The extension requests only `declarativeNetRequest` and `storage`. It does not request broad host
+  access, tabs access, or store browsing history or visited URLs.
+
+## Build
+
+From the repository root:
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm build
+pnpm --filter @clearbrowse/extension build:firefox
+```
+
+The Chromium package is written to `apps/extension/dist/chromium`; the Firefox package is written to
+`apps/extension/dist/firefox`. Load the directory containing `manifest.json` as an unpacked
+extension. Build output is generated and must not be committed.
+
+### Load locally
+
+- **Chrome:** Open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and
+  choose `apps/extension/dist/chromium`.
+- **Edge:** Open `edge://extensions`, enable Developer mode, select **Load unpacked**, and choose
+  `apps/extension/dist/chromium`.
+- **Firefox:** Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on**, and
+  choose `apps/extension/dist/firefox/manifest.json`. Temporary add-ons are removed when Firefox
+  exits.
+
+## Browser targets and limitations
+
+- **Chrome:** Chromium MV3 service worker, minimum version 120.
+- **Edge:** Uses the Chromium package; Edge-specific runtime behavior has not been verified.
+- **Firefox:** Separate MV3 manifest with module background scripts and a conservative minimum of
+  Firefox 128. The Gecko extension ID is a placeholder for local testing and must be replaced with
+  the publisher's assigned ID before distribution.
+
+The Firefox background model and DNR API differ from Chromium. Separate manifests and bundles keep
+those differences explicit while sharing the same compiler and controller. Browser versions,
+quotas, storage behavior, and runtime filtering have not yet been verified in Chrome, Edge, or
+Firefox. Build success is not a browser-compatibility claim.
+
+## Manual integration check
+
+For each target browser, load the corresponding build directory and verify:
+
+1. Apply `||example.com^` and navigate to `https://www.example.com/`; confirm the top-level
+   navigation is blocked, along with requests to that host.
+2. Apply `@@||example.com^` alongside a blocking rule and confirm exception precedence.
+3. Add a request-origin exception for `example.com`. It should exempt requests initiated by pages on
+   that domain, but a direct address-bar navigation to `example.com` remains blocked by step 1.
+4. Use the domain-rule builder to add an allow rule for `example.com` with **Top-level navigation
+   only**; apply it and confirm direct navigation is allowed. Remove it afterward.
+5. Submit malformed or unsupported input and confirm the previous working rules remain installed.
+6. Disable and re-enable protection; inspect status and confirm the installed rule count changes.
+7. Start with no rules and confirm the popup does not claim filtering is active.
+
+Do not advertise browser support until these checks pass on the documented browser versions.

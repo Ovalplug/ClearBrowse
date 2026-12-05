@@ -1,4 +1,10 @@
-import type { MatchRequest, MatchDecision, ParsedRule } from '@clearbrowse/shared';
+import type {
+  MatchDecision,
+  MatchRequest,
+  MatchResourceType,
+  NetworkRuleOption,
+  ParsedRule,
+} from '@clearbrowse/shared';
 
 interface RuleOverride {
   readonly id: string;
@@ -10,6 +16,16 @@ export interface MatchRulesOptions {
   readonly rules: readonly ParsedRule[];
   readonly overrides?: readonly RuleOverride[];
 }
+
+const optionResourceTypes: Partial<Record<NetworkRuleOption, MatchResourceType>> = {
+  document: 'document',
+  image: 'image',
+  script: 'script',
+  stylesheet: 'stylesheet',
+  xhr: 'xhr',
+  subdocument: 'subdocument',
+  websocket: 'websocket',
+};
 
 export function normalizeHostname(hostname: string): string {
   let value = hostname.trim().toLowerCase();
@@ -41,6 +57,24 @@ function ruleAppliesToRequest(rule: ParsedRule, request: MatchRequest): boolean 
 
   const network = rule.network;
   if (!network) return false;
+  const constrainedResourceTypes = network.options
+    .map((option) => optionResourceTypes[option])
+    .filter((type): type is MatchResourceType => type !== undefined);
+  if (
+    constrainedResourceTypes.length > 0 &&
+    !constrainedResourceTypes.includes(request.resourceType)
+  ) {
+    return false;
+  }
+  const requiresThirdParty = network.options.includes('third-party');
+  const requiresFirstParty = network.options.includes('not-third-party');
+  if (
+    (requiresThirdParty && requiresFirstParty) ||
+    (requiresThirdParty && request.isThirdParty !== true) ||
+    (requiresFirstParty && request.isThirdParty !== false)
+  ) {
+    return false;
+  }
   if (network.mode === 'domain') {
     return domainMatches(hostname, normalizeHostname(network.pattern));
   }
@@ -48,7 +82,12 @@ function ruleAppliesToRequest(rule: ParsedRule, request: MatchRequest): boolean 
   let requestUrl = request.url;
   try {
     const url = new URL(requestUrl);
-    if (network.mode === 'url' && network.anchorStart && !network.anchorEnd) {
+    if (
+      network.mode === 'url' &&
+      network.anchorStart &&
+      !network.anchorEnd &&
+      !network.pattern.includes('*')
+    ) {
       return url.href.startsWith(network.pattern);
     }
   } catch {
@@ -60,7 +99,9 @@ function ruleAppliesToRequest(rule: ParsedRule, request: MatchRequest): boolean 
       .split('*')
       .map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
       .join('.*');
-    return new RegExp(`^${escaped}$`, 'u').test(requestUrl);
+    const start = network.anchorStart ? '^' : '';
+    const end = network.anchorEnd ? '$' : '';
+    return new RegExp(`${start}${escaped}${end}`, 'u').test(requestUrl);
   }
   if (network.anchorStart && network.anchorEnd) {
     return requestUrl === network.pattern;

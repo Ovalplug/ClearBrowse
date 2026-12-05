@@ -1,0 +1,21 @@
+{
+  "name": "@clearbrowse/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit && node scripts/build-extension.mjs chromium",
+    "build:firefox": "tsc -p tsconfig.json --noEmit && node scripts/build-extension.mjs firefox",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@clearbrowse/config": "workspace:*",
+    "@clearbrowse/rules": "workspace:*",
+    "@clearbrowse/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
