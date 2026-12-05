@@ -70,6 +70,21 @@ describe('versioned local configuration', () => {
     );
   });
 
+  it('rejects malformed allow/block override domains', () => {
+    for (const domain of [
+      'https://example.com',
+      'example.com/path',
+      'example.com:443',
+      ' example.com',
+    ]) {
+      const result = validateConfiguration({
+        ...validConfiguration,
+        overrides: [{ id: 'invalid', domain, action: 'block' }],
+      });
+      expect(result.ok).toBe(false);
+    }
+  });
+
   it('accepts list provenance and update metadata and rejects invalid intervals', () => {
     const withProvenance: ClearBrowseConfiguration = {
       ...validConfiguration,

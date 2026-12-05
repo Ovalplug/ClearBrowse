@@ -31,7 +31,7 @@ export interface ProtectionControlResult {
 
 function isSiteAllowRule(rule: DnrRule): boolean {
   return (
-    rule.priority === 500 &&
+    rule.priority === 200 &&
     rule.action.type === 'allow' &&
     rule.condition.urlFilter === undefined &&
     rule.condition.initiatorDomains?.length === 1

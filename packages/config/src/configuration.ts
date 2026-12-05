@@ -1,3 +1,5 @@
+import { normalizeHostname } from '@clearbrowse/rules';
+
 export interface ProtectionPreferences {
   readonly ads: boolean;
   readonly trackers: boolean;
@@ -292,7 +294,22 @@ function validateOverrides(
       diagnostics.push(diagnostic('INVALID_VALUE', path, 'Invalid allow/block override'));
       return null;
     }
-    overrides.push({ id: item.id, domain: item.domain, action: item.action });
+    const domain = item.domain.trim();
+    if (
+      !domain ||
+      domain !== item.domain ||
+      /\s|[/?#@*]/u.test(domain) ||
+      (domain.includes(':') && !/^(\[[0-9a-f:.]+\]|[0-9a-f:.]*:[0-9a-f:.]+)$/iu.test(domain))
+    ) {
+      diagnostics.push(diagnostic('INVALID_VALUE', `${path}.domain`, 'Invalid override domain'));
+      return null;
+    }
+    const normalized = normalizeHostname(domain);
+    if (!normalized) {
+      diagnostics.push(diagnostic('INVALID_VALUE', `${path}.domain`, 'Invalid override domain'));
+      return null;
+    }
+    overrides.push({ id: item.id, domain: normalized, action: item.action });
   }
   return overrides;
 }

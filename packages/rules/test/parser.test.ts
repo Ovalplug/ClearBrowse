@@ -35,6 +35,12 @@ describe('safe rule parser', () => {
     expect(result.rules[0]?.network?.pattern).toMatch(/xn--/u);
   });
 
+  it('accepts IPv6 domain rules and harmless javascript domain names', () => {
+    const result = parseRuleList('||::1^\n||[2001:db8::1]^\n||javascript.example^', { source });
+    expect(result.diagnostics).toEqual([]);
+    expect(result.rules).toHaveLength(3);
+  });
+
   it('parses cosmetic domains and rejects unsafe selectors', () => {
     const result = parseRuleList(
       'example.com##.advertisement\nexample.com#?#.sponsored\n||example.com##.safe\nexample.com##<script>',

@@ -42,6 +42,18 @@ function makeDiagnostic(
 export function normalizeDnrDomain(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed || /\s|[/?#@*]/u.test(trimmed)) return null;
+  if (trimmed.includes(':')) {
+    const literal =
+      trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
+    try {
+      const url = new URL(`http://[${literal}]`);
+      if (url.port || url.username || url.password) return null;
+      const hostname = url.hostname.replace(/^\[|\]$/g, '');
+      return hostname.includes(':') ? hostname : null;
+    } catch {
+      return null;
+    }
+  }
   try {
     const url = new URL(`http://${trimmed}`);
     if (
@@ -219,7 +231,7 @@ export function compileDnrRules(
     for (const condition of conditionsIncludingMainFrame({ initiatorDomains: [domain] })) {
       candidates.push({
         ownerId: `site-allowlist:${domain}`,
-        priority: 500,
+        priority: 200,
         action: 'allow',
         condition,
         order: order++,

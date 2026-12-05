@@ -10,6 +10,7 @@
     }
   },
   "dependencies": {
+    "@clearbrowse/rules": "workspace:*",
     "@clearbrowse/shared": "workspace:*"
   },
   "scripts": {

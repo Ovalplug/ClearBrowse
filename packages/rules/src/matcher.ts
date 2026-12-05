@@ -34,6 +34,14 @@ export function normalizeHostname(hostname: string): string {
   }
   value = value.replace(/^\*\./u, '').replace(/\.$/u, '');
   if (!value) return '';
+  if (value.includes(':')) {
+    try {
+      const url = new URL(`http://[${value}]`);
+      return url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/u, '');
+    } catch {
+      return '';
+    }
+  }
   try {
     const url = new URL(`http://${value}`);
     return url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/u, '');

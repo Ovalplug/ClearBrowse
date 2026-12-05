@@ -80,7 +80,16 @@ describe('declarativeNetRequest compiler', () => {
       { initiatorDomains: ['example.com'], resourceTypes: ['main_frame'] },
       { initiatorDomains: ['example.com'] },
     ]);
-    expect(allowRules.every((rule) => rule.priority === 500)).toBe(true);
+    expect(allowRules.every((rule) => rule.priority === 200)).toBe(true);
+  });
+
+  it('keeps explicit user blocks above per-site allowlists', () => {
+    const result = compileDnrRules(parse('||tracker.example^'), {
+      userOverrides: [{ id: 'user-block', domain: 'tracker.example', action: 'block' }],
+      siteAllowlist: ['tracker.example'],
+    });
+    expect(result.rules.find((rule) => rule.action.type === 'block')?.priority).toBe(300);
+    expect(result.rules.find((rule) => rule.condition.initiatorDomains)?.priority).toBe(200);
   });
 
   it('reports cosmetic, unsafe, invalid, and over-quota rules', () => {

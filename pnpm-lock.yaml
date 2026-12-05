@@ -216,6 +216,9 @@ importers:
 
   packages/config:
     dependencies:
+      '@clearbrowse/rules':
+        specifier: workspace:*
+        version: link:../rules
       '@clearbrowse/shared':
         specifier: workspace:*
         version: link:../shared

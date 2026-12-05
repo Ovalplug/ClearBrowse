@@ -35,6 +35,27 @@ function normalizedDomain(value: string): string | null {
   const trimmed = value.trim().toLowerCase();
   if (!trimmed || trimmed.length > 253) return null;
   if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(trimmed)) return trimmed;
+  if (trimmed.includes(':')) {
+    const literal =
+      trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
+    try {
+      const url = new URL(`http://[${literal}]`);
+      if (
+        url.port ||
+        url.username ||
+        url.password ||
+        url.pathname !== '/' ||
+        url.search ||
+        url.hash
+      ) {
+        return null;
+      }
+      const hostname = url.hostname.replace(/^\[|\]$/g, '');
+      return hostname && hostname.includes(':') ? hostname : null;
+    } catch {
+      return null;
+    }
+  }
   try {
     const url = new URL(`http://${trimmed}`);
     if (
@@ -230,7 +251,7 @@ export function parseRuleList(input: string, options: ParseRuleListOptions): Rul
       );
       continue;
     }
-    if (blockedUnsafeText.test(line) || line.includes('javascript')) {
+    if (blockedUnsafeText.test(line)) {
       diagnostics.push(
         diagnostic('UNSUPPORTED_SYNTAX', lineNumber, 'Executable or unsafe rule content'),
       );
