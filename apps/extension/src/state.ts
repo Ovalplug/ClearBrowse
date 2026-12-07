@@ -12,6 +12,41 @@ export const EXTENSION_STATE_KEY = 'clearbrowse.extension.state.v1';
 export const MAX_LOCAL_RULE_TEXT_CHARACTERS = 256 * 1024;
 export const MAX_SITE_ALLOWLIST_ENTRIES = 1000;
 
+const cookieConsentStatuses = [
+  'NOT_DETECTED',
+  'DETECTED',
+  'REJECTION_ATTEMPTED',
+  'REJECTED',
+  'VERIFICATION_FAILED',
+  'UNSUPPORTED',
+  'ERROR',
+] as const;
+
+function emptyCookieConsentCounts(): Record<(typeof cookieConsentStatuses)[number], number> {
+  return {
+    NOT_DETECTED: 0,
+    DETECTED: 0,
+    REJECTION_ATTEMPTED: 0,
+    REJECTED: 0,
+    VERIFICATION_FAILED: 0,
+    UNSUPPORTED: 0,
+    ERROR: 0,
+  };
+}
+
+function validCookieConsentCounts(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    onlyFields(value, [...cookieConsentStatuses]) &&
+    cookieConsentStatuses.every(
+      (status) =>
+        typeof value[status] === 'number' &&
+        Number.isSafeInteger(value[status]) &&
+        (value[status] as number) >= 0,
+    )
+  );
+}
+
 export interface BrowserLocalStorageArea {
   get(key: string): Promise<Record<string, unknown>>;
   set(items: Record<string, unknown>): Promise<void>;
@@ -127,6 +162,9 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
       'enabled',
       'siteAllowlist',
       'cosmeticDisabledDomains',
+      'cookieConsentEnabled',
+      'cookieConsentStatus',
+      'cookieConsentCounts',
       'ruleText',
       'dynamicRules',
     ]) ||
@@ -137,6 +175,13 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
     (value.cosmeticDisabledDomains !== undefined &&
       (!isStringArray(value.cosmeticDisabledDomains, true) ||
         value.cosmeticDisabledDomains.length > MAX_SITE_ALLOWLIST_ENTRIES)) ||
+    (value.cookieConsentEnabled !== undefined && typeof value.cookieConsentEnabled !== 'boolean') ||
+    (value.cookieConsentStatus !== undefined &&
+      !cookieConsentStatuses.includes(
+        value.cookieConsentStatus as (typeof cookieConsentStatuses)[number],
+      )) ||
+    (value.cookieConsentCounts !== undefined &&
+      !validCookieConsentCounts(value.cookieConsentCounts)) ||
     typeof value.ruleText !== 'string' ||
     value.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS ||
     !Array.isArray(value.dynamicRules)
@@ -167,6 +212,16 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
       siteAllowlist: value.siteAllowlist,
       cosmeticDisabledDomains:
         value.cosmeticDisabledDomains === undefined ? [] : value.cosmeticDisabledDomains,
+      cookieConsentEnabled:
+        value.cookieConsentEnabled === undefined ? true : value.cookieConsentEnabled,
+      cookieConsentStatus:
+        value.cookieConsentStatus === undefined
+          ? 'NOT_DETECTED'
+          : (value.cookieConsentStatus as (typeof cookieConsentStatuses)[number]),
+      cookieConsentCounts:
+        value.cookieConsentCounts === undefined
+          ? emptyCookieConsentCounts()
+          : (value.cookieConsentCounts as Record<(typeof cookieConsentStatuses)[number], number>),
       ruleText: value.ruleText,
       dynamicRules,
     },
@@ -191,6 +246,9 @@ export function createExtensionStateStore(area: BrowserLocalStorageArea): Extens
             enabled: true,
             siteAllowlist: [],
             cosmeticDisabledDomains: [],
+            cookieConsentEnabled: true,
+            cookieConsentStatus: 'NOT_DETECTED',
+            cookieConsentCounts: emptyCookieConsentCounts(),
             ruleText: '',
             dynamicRules: [],
           },

@@ -4,6 +4,7 @@ import type { RuleSource } from '@clearbrowse/shared';
 import {
   applyNetworkRules,
   readProtectionStatus,
+  setCookieConsentEnabled,
   setProtectionEnabled,
   updateCosmeticDisabled,
   updateSiteAllowlist,
@@ -55,6 +56,17 @@ class MemoryStore implements ExtensionStateStore {
     enabled: true,
     siteAllowlist: [],
     cosmeticDisabledDomains: [],
+    cookieConsentEnabled: true,
+    cookieConsentStatus: 'NOT_DETECTED',
+    cookieConsentCounts: {
+      NOT_DETECTED: 0,
+      DETECTED: 0,
+      REJECTION_ATTEMPTED: 0,
+      REJECTED: 0,
+      VERIFICATION_FAILED: 0,
+      UNSUPPORTED: 0,
+      ERROR: 0,
+    },
     ruleText: '',
     dynamicRules: [],
   };
@@ -160,6 +172,14 @@ describe('extension rule application and controls', () => {
     await updateSiteAllowlist(api, store, 'example.com', false);
     expect(store.state.siteAllowlist).toEqual([]);
     expect(api.rules).toHaveLength(2);
+  });
+
+  it('toggles cookie rejection independently of network rules', async () => {
+    const store = new MemoryStore();
+    expect((await setCookieConsentEnabled(store, false)).state).toBe('applied');
+    expect(store.state.cookieConsentEnabled).toBe(false);
+    expect((await setCookieConsentEnabled(store, true)).state).toBe('applied');
+    expect(store.state.cookieConsentEnabled).toBe(true);
   });
 
   it('stores per-site cosmetic disables separately from network rules', async () => {

@@ -36,6 +36,8 @@ function parseStatusResponse(value: unknown): StatusResponse | null {
     !status.siteAllowlist.every((domain) => typeof domain === 'string') ||
     !Array.isArray(status.cosmeticDisabledDomains) ||
     !status.cosmeticDisabledDomains.every((domain) => typeof domain === 'string') ||
+    typeof status.cookieConsentEnabled !== 'boolean' ||
+    typeof status.cookieConsentStatus !== 'string' ||
     (status.errorCode !== undefined && typeof status.errorCode !== 'string')
   ) {
     return null;
@@ -49,6 +51,8 @@ function parseStatusResponse(value: unknown): StatusResponse | null {
       appliedRuleCount: status.appliedRuleCount,
       siteAllowlist: status.siteAllowlist,
       cosmeticDisabledDomains: status.cosmeticDisabledDomains,
+      cookieConsentEnabled: status.cookieConsentEnabled,
+      cookieConsentStatus: status.cookieConsentStatus as ProtectionStatus['cookieConsentStatus'],
       ...(typeof status.errorCode === 'string' ? { errorCode: status.errorCode } : {}),
     },
   };
@@ -94,7 +98,7 @@ function renderStatus(status: ProtectionStatus): void {
   setText(document.querySelector('#status'), statusMessage(status));
   setText(
     document.querySelector('#details'),
-    `Configured: ${status.configuredRuleCount}; applied: ${status.appliedRuleCount}`,
+    `Configured: ${status.configuredRuleCount}; applied: ${status.appliedRuleCount}. Cookie consent: ${status.cookieConsentEnabled ? status.cookieConsentStatus : 'disabled'}.`,
   );
   const button = document.querySelector<HTMLButtonElement>('#toggle');
   if (!button) return;
@@ -104,12 +108,32 @@ function renderStatus(status: ProtectionStatus): void {
     !shouldOfferDisable &&
     (status.configuredRuleCount === 0 || status.state === 'inactive-no-rules');
   button.dataset.enabled = String(shouldOfferDisable);
+  const cookieButton = document.querySelector<HTMLButtonElement>('#toggle-cookie-consent');
+  if (cookieButton) {
+    cookieButton.textContent = status.cookieConsentEnabled
+      ? 'Disable cookie rejection'
+      : 'Enable cookie rejection';
+    cookieButton.dataset.enabled = String(status.cookieConsentEnabled);
+  }
   renderAllowlist(status.siteAllowlist);
 }
 
 async function send(message: unknown): Promise<unknown> {
   return getWebExtensionApi().namespace.runtime.sendMessage(message);
 }
+
+document.querySelector('#toggle-cookie-consent')?.addEventListener('click', async (event) => {
+  const button = event.target;
+  if (!(button instanceof HTMLButtonElement)) return;
+  button.disabled = true;
+  try {
+    const enabled = button.dataset.enabled !== 'true';
+    const response = parseStatusResponse(await send({ type: 'set-cookie-consent', enabled }));
+    if (response) renderStatus(response.status);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function loadStatus(): Promise<void> {
   try {

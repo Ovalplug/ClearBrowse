@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@clearbrowse/config": "workspace:*",
+    "@clearbrowse/cookies": "workspace:*",
     "@clearbrowse/rules": "workspace:*",
     "@clearbrowse/site-cleanup": "workspace:*",
     "@clearbrowse/shared": "workspace:*"

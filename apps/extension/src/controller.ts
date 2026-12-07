@@ -206,6 +206,17 @@ export async function setProtectionEnabled(
           enabled: false,
           siteAllowlist: [],
           cosmeticDisabledDomains: [],
+          cookieConsentEnabled: false,
+          cookieConsentStatus: 'NOT_DETECTED',
+          cookieConsentCounts: {
+            NOT_DETECTED: 0,
+            DETECTED: 0,
+            REJECTION_ATTEMPTED: 0,
+            REJECTED: 0,
+            VERIFICATION_FAILED: 0,
+            UNSUPPORTED: 0,
+            ERROR: 0,
+          },
           ruleText: '',
           dynamicRules: [],
         });
@@ -370,6 +381,36 @@ export async function updateCosmeticDisabled(
   };
 }
 
+export async function setCookieConsentEnabled(
+  store: ExtensionStateStore,
+  enabled: boolean,
+): Promise<ApplyRulesResult> {
+  const loaded = await loadCurrentState(store);
+  if (!loaded.ok) {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: loaded.code,
+    };
+  }
+  try {
+    await store.save({ ...loaded.state, cookieConsentEnabled: enabled });
+  } catch {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: 'LOCAL_STATE_SAVE_FAILED',
+    };
+  }
+  return {
+    state: 'applied',
+    appliedRuleCount: loaded.state.dynamicRules.length,
+    diagnostics: [],
+  };
+}
+
 export async function readProtectionStatus(
   api: DeclarativeNetRequestApi,
   store: ExtensionStateStore,
@@ -383,6 +424,8 @@ export async function readProtectionStatus(
       appliedRuleCount: 0,
       siteAllowlist: [],
       cosmeticDisabledDomains: [],
+      cookieConsentEnabled: false,
+      cookieConsentStatus: 'NOT_DETECTED',
       errorCode: loaded.code,
     };
   }
@@ -397,6 +440,8 @@ export async function readProtectionStatus(
       appliedRuleCount: 0,
       siteAllowlist: loaded.state.siteAllowlist,
       cosmeticDisabledDomains: loaded.state.cosmeticDisabledDomains,
+      cookieConsentEnabled: loaded.state.cookieConsentEnabled,
+      cookieConsentStatus: loaded.state.cookieConsentStatus,
       errorCode: 'READ_DYNAMIC_RULES_FAILED',
     };
   }
@@ -420,5 +465,7 @@ export async function readProtectionStatus(
     appliedRuleCount: dynamicRules.length,
     siteAllowlist: loaded.state.siteAllowlist,
     cosmeticDisabledDomains: loaded.state.cosmeticDisabledDomains,
+    cookieConsentEnabled: loaded.state.cookieConsentEnabled,
+    cookieConsentStatus: loaded.state.cookieConsentStatus,
   };
 }

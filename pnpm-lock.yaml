@@ -203,6 +203,9 @@ importers:
       '@clearbrowse/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@clearbrowse/cookies':
+        specifier: workspace:*
+        version: link:../../packages/cookies
       '@clearbrowse/rules':
         specifier: workspace:*
         version: link:../../packages/rules
@@ -225,6 +228,12 @@ importers:
       '@clearbrowse/rules':
         specifier: workspace:*
         version: link:../rules
+      '@clearbrowse/shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  packages/cookies:
+    dependencies:
       '@clearbrowse/shared':
         specifier: workspace:*
         version: link:../shared

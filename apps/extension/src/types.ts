@@ -1,4 +1,5 @@
 import type { CompilerDiagnostic } from '@clearbrowse/shared';
+import type { CookieConsentStatus } from '@clearbrowse/cookies';
 
 export type DnrResourceType =
   | 'main_frame'
@@ -44,6 +45,9 @@ export interface ExtensionLocalState {
   readonly enabled: boolean;
   readonly siteAllowlist: readonly string[];
   readonly cosmeticDisabledDomains: readonly string[];
+  readonly cookieConsentEnabled: boolean;
+  readonly cookieConsentStatus: CookieConsentStatus;
+  readonly cookieConsentCounts: Readonly<Record<CookieConsentStatus, number>>;
   readonly ruleText: string;
   readonly dynamicRules: readonly DnrRule[];
 }
@@ -67,5 +71,7 @@ export interface ProtectionStatus {
   readonly appliedRuleCount: number;
   readonly siteAllowlist: readonly string[];
   readonly cosmeticDisabledDomains: readonly string[];
+  readonly cookieConsentEnabled: boolean;
+  readonly cookieConsentStatus: CookieConsentStatus;
   readonly errorCode?: string;
 }

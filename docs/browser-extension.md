@@ -98,3 +98,13 @@ content script applies bounded CSS only on matching domains. Cosmetic exceptions
 selectors, and `#?#` procedural/extended selectors are reported unsupported rather than executed.
 The popup provides a per-site cosmetic disable control. Cosmetic failure does not alter or disable
 network rule installation.
+
+## Cookie consent management
+
+The content script recognizes explicit reject controls for OneTrust, Cookiebot, Didomi,
+Usercentrics, and a generic dialog-only `Reject All` flow. It never clicks Accept All or accepts
+non-essential cookies. Detection is initially reported as `DETECTED`; a click is
+`REJECTION_ATTEMPTED`; banner/control removal is required for `REJECTED`.
+`VERIFICATION_FAILED`, `UNSUPPORTED`, `ERROR`, and `NOT_DETECTED` remain separate outcomes.
+The popup can enable or disable consent handling. Outcome counts are aggregate and local; they do
+not store visited domains or full URLs.

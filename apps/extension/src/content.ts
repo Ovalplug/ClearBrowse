@@ -1,5 +1,12 @@
 import { parseRuleList } from '@clearbrowse/rules';
 import { compileCosmeticRules } from '@clearbrowse/site-cleanup';
+import {
+  attemptConsentRejection,
+  detectConsentCandidate,
+  verifyConsentRejection,
+  type ConsentCandidate,
+  type CookieConsentStatus,
+} from '@clearbrowse/cookies';
 import type { RuleSource } from '@clearbrowse/shared';
 
 const localRuleSource: RuleSource = {
@@ -18,11 +25,13 @@ interface StorageState {
   readonly enabled?: unknown;
   readonly ruleText?: unknown;
   readonly cosmeticDisabledDomains?: unknown;
+  readonly cookieConsentEnabled?: unknown;
 }
 
 interface BrowserStorage {
   readonly local: {
     get(key: string): Promise<Record<string, unknown>>;
+    set(items: Record<string, unknown>): Promise<void>;
   };
   readonly onChanged?: {
     addListener(listener: (changes: Record<string, unknown>) => void): void;
@@ -65,11 +74,78 @@ function applyState(value: unknown): void {
   (document.head ?? document.documentElement).append(style);
 }
 
+async function recordConsentStatus(status: CookieConsentStatus): Promise<void> {
+  const storage = getStorage();
+  try {
+    const values = await storage.local.get(stateKey);
+    const state = values[stateKey];
+    if (!isRecord(state)) return;
+    const rawCounts = isRecord(state.cookieConsentCounts) ? state.cookieConsentCounts : {};
+    const current =
+      typeof rawCounts[status] === 'number' && Number.isSafeInteger(rawCounts[status])
+        ? (rawCounts[status] as number)
+        : 0;
+    await storage.local.set({
+      [stateKey]: {
+        ...state,
+        cookieConsentStatus: status,
+        cookieConsentCounts: {
+          NOT_DETECTED: typeof rawCounts.NOT_DETECTED === 'number' ? rawCounts.NOT_DETECTED : 0,
+          DETECTED: typeof rawCounts.DETECTED === 'number' ? rawCounts.DETECTED : 0,
+          REJECTION_ATTEMPTED:
+            typeof rawCounts.REJECTION_ATTEMPTED === 'number' ? rawCounts.REJECTION_ATTEMPTED : 0,
+          REJECTED: typeof rawCounts.REJECTED === 'number' ? rawCounts.REJECTED : 0,
+          VERIFICATION_FAILED:
+            typeof rawCounts.VERIFICATION_FAILED === 'number' ? rawCounts.VERIFICATION_FAILED : 0,
+          UNSUPPORTED: typeof rawCounts.UNSUPPORTED === 'number' ? rawCounts.UNSUPPORTED : 0,
+          ERROR: typeof rawCounts.ERROR === 'number' ? rawCounts.ERROR : 0,
+          [status]: current + 1,
+        },
+      },
+    });
+  } catch {
+    // Consent outcome storage failure must not disable page filtering.
+  }
+}
+
+let consentAttempted = false;
+
+async function runConsentCheck(): Promise<void> {
+  if (consentAttempted) return;
+  const storage = getStorage();
+  let values: Record<string, unknown>;
+  try {
+    values = await storage.local.get(stateKey);
+  } catch {
+    await recordConsentStatus('ERROR');
+    return;
+  }
+  const state = values[stateKey];
+  if (!isRecord(state) || state.cookieConsentEnabled !== true) return;
+
+  const candidate = detectConsentCandidate(document);
+  if (!candidate) {
+    const result = attemptConsentRejection(document);
+    await recordConsentStatus(result.status);
+    return;
+  }
+
+  consentAttempted = true;
+  const attempted = attemptConsentRejection(document);
+  await recordConsentStatus(attempted.status);
+  if (attempted.status !== 'REJECTION_ATTEMPTED') return;
+  window.setTimeout(async () => {
+    const result = verifyConsentRejection(document, candidate);
+    await recordConsentStatus(result.status);
+  }, 1200);
+}
+
 async function refresh(): Promise<void> {
   const storage = getStorage();
   try {
     const values = await storage.local.get(stateKey);
     applyState(values[stateKey]);
+    await runConsentCheck();
   } catch {
     applyState(undefined);
   }

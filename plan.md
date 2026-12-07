@@ -230,6 +230,16 @@ network filtering remains independent if cosmetic compilation or application fai
 **Acceptance:** each integration has positive, negative, ambiguous, and changed-page tests;
 unsupported or unverifiable outcomes are not reported as successful rejection.
 
+**Status:** Complete for implementation and deterministic fixtures. The `@clearbrowse/cookies`
+package models the required status set and recognizes OneTrust, Cookiebot, Didomi, and
+Usercentrics reject controls plus a confidence-gated generic Reject All flow. It never performs an
+accept action. Rejection is reported as attempted until banner/reject-control disappearance is
+verified; unverifiable and unsupported banners remain distinct. Minimal aggregate outcome counts
+are stored locally, without domains or browsing history. The extension content script runs the
+detector at document idle and on its storage-change path, and the popup exposes an enable/disable
+control. Real site integration evidence remains browser-specific and must be recorded per CMP
+version under the same manual matrix discipline.
+
 ## Phase 8 — DNS engine and standalone Windows application
 
 ### 8.1 Define and test the resolver boundary
