@@ -79,3 +79,14 @@ For each target browser, load the corresponding build directory and verify:
 7. Start with no rules and confirm the popup does not claim filtering is active.
 
 Do not advertise browser support until these checks pass on the documented browser versions.
+
+## Automated Chromium integration
+
+The repository provides `pnpm --filter @clearbrowse/extension test:browser`. It builds both bundles,
+starts a local fixture server, installs Playwright's Chromium and loads the Chromium bundle, applies
+real dynamic rules, verifies block/exception navigation behavior, malformed-input rollback, and
+disable/re-enable status.
+
+Google Chrome and Microsoft Edge remove command-line extension side-loading flags, so actual Chrome
+and Edge versions are verified through the manual matrix above. Firefox requires a manual or
+web-ext integration run because Firefox is not installed in every build environment.
