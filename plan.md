@@ -203,6 +203,13 @@ side-loading and Firefox is not installed in every build environment. See
 **Acceptance:** cosmetic failures never prevent page navigation or network filtering; only documented,
 bounded selector behavior is applied.
 
+**Status:** Complete. A reusable platform-neutral cosmetic compiler is implemented in
+`packages/site-cleanup`, with bounded selector compilation, domain matching, cosmetic exceptions,
+procedural/extended-selector rejection, and per-site disables. The extension bundle includes a
+data-only content script that applies validated CSS locally and removes stale styles on rule or
+disable updates. Generic ad, overlay, exception, unsupported, and per-site tests are included;
+network filtering remains independent if cosmetic compilation or application fails.
+
 ## Phase 7 — Cookie consent detection and rejection
 
 ### 7.1 Model consent outcomes

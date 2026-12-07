@@ -209,6 +209,9 @@ importers:
       '@clearbrowse/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@clearbrowse/site-cleanup':
+        specifier: workspace:*
+        version: link:../../packages/site-cleanup
     devDependencies:
       esbuild:
         specifier: 0.25.12
@@ -245,6 +248,15 @@ importers:
         version: link:../shared
 
   packages/shared: {}
+
+  packages/site-cleanup:
+    dependencies:
+      '@clearbrowse/rules':
+        specifier: workspace:*
+        version: link:../rules
+      '@clearbrowse/shared':
+        specifier: workspace:*
+        version: link:../shared
 
 packages:
 

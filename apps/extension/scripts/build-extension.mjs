@@ -18,6 +18,7 @@ const manifestName = target === 'firefox' ? 'manifest.firefox.json' : 'manifest.
 await build({
   entryPoints: {
     background: resolve(extensionDirectory, 'src', 'background.ts'),
+    content: resolve(extensionDirectory, 'src', 'content.ts'),
     popup: resolve(extensionDirectory, 'src', 'popup.ts'),
   },
   bundle: true,

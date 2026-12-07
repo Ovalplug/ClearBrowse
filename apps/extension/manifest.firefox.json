@@ -4,6 +4,13 @@
   "version": "0.1.0",
   "description": "Local browser network filtering.",
   "permissions": ["declarativeNetRequest", "storage"],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "background": {
     "scripts": ["src/background.js"],
     "type": "module"

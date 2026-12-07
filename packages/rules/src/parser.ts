@@ -188,7 +188,7 @@ function parseCosmetic(
     exception,
     extended,
   };
-  const normalized = `${domainText ? `${domainText}${marker}` : marker}${selector}`;
+  const normalized = `${exception ? '@@' : ''}${domainText ? `${domainText}${marker}` : marker}${selector}`;
   const id = `${source.id}:${lineNumber}`;
   return {
     rule: {

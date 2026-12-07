@@ -2,6 +2,7 @@ import {
   applyNetworkRules,
   readProtectionStatus,
   setProtectionEnabled,
+  updateCosmeticDisabled,
   updateSiteAllowlist,
 } from './controller.js';
 import { getWebExtensionApi } from './browser-api.js';
@@ -33,6 +34,12 @@ interface SetSiteAllowlistMessage {
   readonly allowed: boolean;
 }
 
+interface SetCosmeticDisabledMessage {
+  readonly type: 'set-cosmetic-disabled';
+  readonly domain: string;
+  readonly disabled: boolean;
+}
+
 const localRuleSource: RuleSource = {
   id: 'clearbrowse-local',
   kind: 'user',
@@ -49,7 +56,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isMessage(
   value: unknown,
 ): value is
-  StatusMessage | SetEnabledMessage | SetRulesMessage | RulesMessage | SetSiteAllowlistMessage {
+  | StatusMessage
+  | SetEnabledMessage
+  | SetRulesMessage
+  | RulesMessage
+  | SetSiteAllowlistMessage
+  | SetCosmeticDisabledMessage {
   return (
     isRecord(value) &&
     (value.type === 'status' ||
@@ -58,7 +70,10 @@ function isMessage(
       (value.type === 'set-rules' && typeof value.ruleText === 'string') ||
       (value.type === 'set-site-allowlist' &&
         typeof value.domain === 'string' &&
-        typeof value.allowed === 'boolean'))
+        typeof value.allowed === 'boolean') ||
+      (value.type === 'set-cosmetic-disabled' &&
+        typeof value.domain === 'string' &&
+        typeof value.disabled === 'boolean'))
   );
 }
 
@@ -89,37 +104,45 @@ extension.namespace.runtime.onMessage.addListener((message, _sender, sendRespons
               result,
               status: await readProtectionStatus(api, store),
             }))
-          : message.type === 'set-site-allowlist'
-            ? updateSiteAllowlist(api, store, message.domain, message.allowed).then(
+          : message.type === 'set-cosmetic-disabled'
+            ? updateCosmeticDisabled(store, message.domain, message.disabled).then(
                 async (result) => ({
                   ok: true,
                   result,
                   status: await readProtectionStatus(api, store),
                 }),
               )
-            : (() => {
-                if (message.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS) {
-                  return Promise.resolve({ ok: false, errorCode: 'RULE_TEXT_LIMIT_EXCEEDED' });
-                }
-                const parsed = parseRuleList(message.ruleText, {
-                  source: localRuleSource,
-                  limits: { maxListCharacters: MAX_LOCAL_RULE_TEXT_CHARACTERS, maxRules: 5000 },
-                });
-                if (parsed.diagnostics.length > 0) {
-                  return Promise.resolve({
-                    ok: false,
-                    errorCode: 'RULE_LIST_INVALID',
-                    diagnostics: parsed.diagnostics,
+            : message.type === 'set-site-allowlist'
+              ? updateSiteAllowlist(api, store, message.domain, message.allowed).then(
+                  async (result) => ({
+                    ok: true,
+                    result,
+                    status: await readProtectionStatus(api, store),
+                  }),
+                )
+              : (() => {
+                  if (message.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS) {
+                    return Promise.resolve({ ok: false, errorCode: 'RULE_TEXT_LIMIT_EXCEEDED' });
+                  }
+                  const parsed = parseRuleList(message.ruleText, {
+                    source: localRuleSource,
+                    limits: { maxListCharacters: MAX_LOCAL_RULE_TEXT_CHARACTERS, maxRules: 5000 },
                   });
-                }
-                return applyNetworkRules(api, store, parsed.rules, {
-                  ruleText: message.ruleText,
-                }).then(async (result) => ({
-                  ok: true,
-                  result,
-                  status: await readProtectionStatus(api, store),
-                }));
-              })();
+                  if (parsed.diagnostics.length > 0) {
+                    return Promise.resolve({
+                      ok: false,
+                      errorCode: 'RULE_LIST_INVALID',
+                      diagnostics: parsed.diagnostics,
+                    });
+                  }
+                  return applyNetworkRules(api, store, parsed.rules, {
+                    ruleText: message.ruleText,
+                  }).then(async (result) => ({
+                    ok: true,
+                    result,
+                    status: await readProtectionStatus(api, store),
+                  }));
+                })();
 
   void response
     .then(sendResponse)

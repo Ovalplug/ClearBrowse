@@ -122,11 +122,21 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
     return { ok: false, code: 'INVALID_LOCAL_STATE' };
   }
   if (
-    !onlyFields(value, ['schemaVersion', 'enabled', 'siteAllowlist', 'ruleText', 'dynamicRules']) ||
+    !onlyFields(value, [
+      'schemaVersion',
+      'enabled',
+      'siteAllowlist',
+      'cosmeticDisabledDomains',
+      'ruleText',
+      'dynamicRules',
+    ]) ||
     value.schemaVersion !== 1 ||
     typeof value.enabled !== 'boolean' ||
     !isStringArray(value.siteAllowlist, true) ||
     value.siteAllowlist.length > MAX_SITE_ALLOWLIST_ENTRIES ||
+    (value.cosmeticDisabledDomains !== undefined &&
+      (!isStringArray(value.cosmeticDisabledDomains, true) ||
+        value.cosmeticDisabledDomains.length > MAX_SITE_ALLOWLIST_ENTRIES)) ||
     typeof value.ruleText !== 'string' ||
     value.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS ||
     !Array.isArray(value.dynamicRules)
@@ -141,7 +151,10 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
   const ids = dynamicRules.map((rule) => rule.id);
   if (
     new Set(ids).size !== ids.length ||
-    new Set(value.siteAllowlist).size !== value.siteAllowlist.length
+    new Set(value.siteAllowlist).size !== value.siteAllowlist.length ||
+    new Set(value.cosmeticDisabledDomains === undefined ? [] : value.cosmeticDisabledDomains)
+      .size !==
+      (value.cosmeticDisabledDomains === undefined ? 0 : value.cosmeticDisabledDomains.length)
   ) {
     return { ok: false, code: 'INVALID_LOCAL_STATE' };
   }
@@ -152,6 +165,8 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
       schemaVersion: 1,
       enabled: value.enabled,
       siteAllowlist: value.siteAllowlist,
+      cosmeticDisabledDomains:
+        value.cosmeticDisabledDomains === undefined ? [] : value.cosmeticDisabledDomains,
       ruleText: value.ruleText,
       dynamicRules,
     },
@@ -175,6 +190,7 @@ export function createExtensionStateStore(area: BrowserLocalStorageArea): Extens
             schemaVersion: 1,
             enabled: true,
             siteAllowlist: [],
+            cosmeticDisabledDomains: [],
             ruleText: '',
             dynamicRules: [],
           },

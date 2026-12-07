@@ -90,3 +90,11 @@ disable/re-enable status.
 Google Chrome and Microsoft Edge remove command-line extension side-loading flags, so actual Chrome
 and Edge versions are verified through the manual matrix above. Firefox requires a manual or
 web-ext integration run because Firefox is not installed in every build environment.
+
+## Cosmetic filtering
+
+Cosmetic rules are parsed as data-only rules and compiled by `@clearbrowse/site-cleanup`. The
+content script applies bounded CSS only on matching domains. Cosmetic exceptions remove matching
+selectors, and `#?#` procedural/extended selectors are reported unsupported rather than executed.
+The popup provides a per-site cosmetic disable control. Cosmetic failure does not alter or disable
+network rule installation.

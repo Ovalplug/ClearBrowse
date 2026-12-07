@@ -51,6 +51,15 @@ describe('safe rule parser', () => {
     expect(result.diagnostics.some((item) => item.code === 'UNSUPPORTED_SYNTAX')).toBe(true);
   });
 
+  it('keeps cosmetic block and exception rules distinct', () => {
+    const result = parseRuleList('example.com##.advertisement\n@@example.com##.advertisement', {
+      source,
+    });
+    expect(result.rules).toHaveLength(2);
+    expect(result.rules[0]?.cosmetic?.exception).toBe(false);
+    expect(result.rules[1]?.cosmetic?.exception).toBe(true);
+  });
+
   it('deduplicates identical normalized rules', () => {
     const result = parseRuleList('||example.com^\n||example.com^', { source });
     expect(result.rules).toHaveLength(1);

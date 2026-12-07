@@ -43,6 +43,7 @@ export interface ExtensionLocalState {
   readonly schemaVersion: 1;
   readonly enabled: boolean;
   readonly siteAllowlist: readonly string[];
+  readonly cosmeticDisabledDomains: readonly string[];
   readonly ruleText: string;
   readonly dynamicRules: readonly DnrRule[];
 }
@@ -65,5 +66,6 @@ export interface ProtectionStatus {
   readonly configuredRuleCount: number;
   readonly appliedRuleCount: number;
   readonly siteAllowlist: readonly string[];
+  readonly cosmeticDisabledDomains: readonly string[];
   readonly errorCode?: string;
 }

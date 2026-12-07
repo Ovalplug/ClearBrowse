@@ -205,6 +205,7 @@ export async function setProtectionEnabled(
           schemaVersion: 1,
           enabled: false,
           siteAllowlist: [],
+          cosmeticDisabledDomains: [],
           ruleText: '',
           dynamicRules: [],
         });
@@ -314,6 +315,61 @@ export async function updateSiteAllowlist(
   };
 }
 
+export async function updateCosmeticDisabled(
+  store: ExtensionStateStore,
+  domainInput: string,
+  disabled: boolean,
+): Promise<ApplyRulesResult> {
+  const domain = normalizeDnrDomain(domainInput);
+  if (!domain) {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: 'INVALID_COSMETIC_DOMAIN',
+    };
+  }
+  const loaded = await loadCurrentState(store);
+  if (!loaded.ok) {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: loaded.code,
+    };
+  }
+  const domains = new Set(loaded.state.cosmeticDisabledDomains);
+  if (disabled) domains.add(domain);
+  else domains.delete(domain);
+  if (domains.size > MAX_SITE_ALLOWLIST_ENTRIES) {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: 'COSMETIC_DOMAIN_LIMIT_EXCEEDED',
+    };
+  }
+  const nextState: ExtensionLocalState = {
+    ...loaded.state,
+    cosmeticDisabledDomains: [...domains].sort(),
+  };
+  try {
+    await store.save(nextState);
+  } catch {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: 'LOCAL_STATE_SAVE_FAILED',
+    };
+  }
+  return {
+    state: 'applied',
+    appliedRuleCount: loaded.state.dynamicRules.length,
+    diagnostics: [],
+  };
+}
+
 export async function readProtectionStatus(
   api: DeclarativeNetRequestApi,
   store: ExtensionStateStore,
@@ -326,6 +382,7 @@ export async function readProtectionStatus(
       configuredRuleCount: 0,
       appliedRuleCount: 0,
       siteAllowlist: [],
+      cosmeticDisabledDomains: [],
       errorCode: loaded.code,
     };
   }
@@ -339,6 +396,7 @@ export async function readProtectionStatus(
       configuredRuleCount: loaded.state.dynamicRules.length,
       appliedRuleCount: 0,
       siteAllowlist: loaded.state.siteAllowlist,
+      cosmeticDisabledDomains: loaded.state.cosmeticDisabledDomains,
       errorCode: 'READ_DYNAMIC_RULES_FAILED',
     };
   }
@@ -361,5 +419,6 @@ export async function readProtectionStatus(
     configuredRuleCount: loaded.state.dynamicRules.length,
     appliedRuleCount: dynamicRules.length,
     siteAllowlist: loaded.state.siteAllowlist,
+    cosmeticDisabledDomains: loaded.state.cosmeticDisabledDomains,
   };
 }

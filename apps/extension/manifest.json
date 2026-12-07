@@ -5,6 +5,13 @@
   "description": "Local browser network filtering.",
   "minimum_chrome_version": "120",
   "permissions": ["declarativeNetRequest", "storage"],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "background": {
     "service_worker": "src/background.js",
     "type": "module"

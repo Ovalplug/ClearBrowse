@@ -34,6 +34,8 @@ function parseStatusResponse(value: unknown): StatusResponse | null {
     typeof status.appliedRuleCount !== 'number' ||
     !Array.isArray(status.siteAllowlist) ||
     !status.siteAllowlist.every((domain) => typeof domain === 'string') ||
+    !Array.isArray(status.cosmeticDisabledDomains) ||
+    !status.cosmeticDisabledDomains.every((domain) => typeof domain === 'string') ||
     (status.errorCode !== undefined && typeof status.errorCode !== 'string')
   ) {
     return null;
@@ -46,6 +48,7 @@ function parseStatusResponse(value: unknown): StatusResponse | null {
       configuredRuleCount: status.configuredRuleCount,
       appliedRuleCount: status.appliedRuleCount,
       siteAllowlist: status.siteAllowlist,
+      cosmeticDisabledDomains: status.cosmeticDisabledDomains,
       ...(typeof status.errorCode === 'string' ? { errorCode: status.errorCode } : {}),
     },
   };
@@ -308,6 +311,36 @@ domainRuleButton?.addEventListener('click', () => {
     document.querySelector('#rules-result'),
     'Rule added to the editor. Validate and apply it to activate filtering.',
   );
+});
+
+async function updateCosmeticSetting(disabled: boolean): Promise<void> {
+  const input = document.querySelector<HTMLInputElement>('#cosmetic-domain');
+  if (!input) return;
+  const response = await send({
+    type: 'set-cosmetic-disabled',
+    domain: input.value,
+    disabled,
+  });
+  const status = parseStatusResponse(response);
+  if (!status) {
+    setText(document.querySelector('#rules-result'), 'Cosmetic site setting failed.');
+    return;
+  }
+  renderStatus(status.status);
+  input.value = '';
+  setText(
+    document.querySelector('#rules-result'),
+    disabled
+      ? 'Cosmetic filtering disabled on this site.'
+      : 'Cosmetic filtering enabled on this site.',
+  );
+}
+
+document.querySelector('#disable-cosmetics')?.addEventListener('click', () => {
+  void updateCosmeticSetting(true);
+});
+document.querySelector('#enable-cosmetics')?.addEventListener('click', () => {
+  void updateCosmeticSetting(false);
 });
 
 document.querySelector('#site-allowlist')?.addEventListener('click', async (event) => {

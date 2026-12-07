@@ -5,6 +5,7 @@ import {
   applyNetworkRules,
   readProtectionStatus,
   setProtectionEnabled,
+  updateCosmeticDisabled,
   updateSiteAllowlist,
 } from '../src/controller.js';
 import type {
@@ -53,6 +54,7 @@ class MemoryStore implements ExtensionStateStore {
     schemaVersion: 1,
     enabled: true,
     siteAllowlist: [],
+    cosmeticDisabledDomains: [],
     ruleText: '',
     dynamicRules: [],
   };
@@ -158,6 +160,14 @@ describe('extension rule application and controls', () => {
     await updateSiteAllowlist(api, store, 'example.com', false);
     expect(store.state.siteAllowlist).toEqual([]);
     expect(api.rules).toHaveLength(2);
+  });
+
+  it('stores per-site cosmetic disables separately from network rules', async () => {
+    const store = new MemoryStore();
+    await updateCosmeticDisabled(store, 'Example.com', true);
+    expect(store.state.cosmeticDisabledDomains).toEqual(['example.com']);
+    await updateCosmeticDisabled(store, 'example.com', false);
+    expect(store.state.cosmeticDisabledDomains).toEqual([]);
   });
 
   it('fails closed on corrupted settings and still offers emergency disable', async () => {
