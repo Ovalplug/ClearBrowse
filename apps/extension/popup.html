@@ -74,6 +74,23 @@
       button:disabled {
         cursor: not-allowed;
       }
+
+      .popup-cleanup-warning {
+        color: #6b3510;
+        font-size: 12px;
+      }
+
+      .inline-option {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 400;
+      }
+
+      .inline-option input {
+        width: auto;
+        min-height: auto;
+      }
     </style>
   </head>
   <body>
@@ -81,6 +98,25 @@
     <p id="status" role="status">Checking local protection status…</p>
     <p id="details"></p>
     <button id="toggle" type="button" disabled>Loading</button>
+    <h2>Popup cleanup</h2>
+    <p class="popup-cleanup-warning">
+      Clearing a popup does not reject cookies or make a consent choice. It may bypass a
+      consent-or-access prompt.
+    </p>
+    <label for="popup-candidate">Popup on this page</label>
+    <select id="popup-candidate" disabled>
+      <option value="">Looking for popups…</option>
+    </select>
+    <label class="inline-option">
+      <input id="popup-always" type="checkbox" />
+      Always clear this popup on this site
+    </label>
+    <button id="clear-popup" type="button" disabled>Clear selected popup</button>
+    <button id="restore-popup" type="button">Restore page</button>
+    <button id="delete-popup-rule" type="button" hidden>
+      Delete saved popup rule for this site
+    </button>
+    <p id="popup-result" role="status"></p>
     <h2>Request-origin exception</h2>
     <p>
       Allow requests initiated by pages on a domain. Direct navigation to that domain may still be

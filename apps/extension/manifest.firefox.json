@@ -3,7 +3,7 @@
   "name": "ClearBrowse",
   "version": "0.1.0",
   "description": "Local browser network filtering.",
-  "permissions": ["declarativeNetRequest", "storage"],
+  "permissions": ["activeTab", "declarativeNetRequest", "storage"],
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],

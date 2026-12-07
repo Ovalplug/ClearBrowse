@@ -6,6 +6,7 @@ import {
   recordCookieConsentStatus,
   readProtectionStatus,
   setCookieConsentEnabled,
+  setPopupCleanupRecipe,
   setProtectionEnabled,
   updateCosmeticDisabled,
   updateSiteAllowlist,
@@ -69,6 +70,7 @@ class MemoryStore implements ExtensionStateStore {
       UNSUPPORTED: 0,
       ERROR: 0,
     },
+    popupCleanupRecipes: [],
     ruleText: '',
     dynamicRules: [],
   };
@@ -195,6 +197,61 @@ describe('extension rule application and controls', () => {
     expect(store.state.cookieConsentStatus).toBe('REJECTED');
     expect(store.state.cookieConsentCounts.REJECTED).toBe(1);
     expect(store.state.dynamicRules).toBe(originalRules);
+  });
+
+  it('stores one bounded popup cleanup recipe per site and can delete it', async () => {
+    const store = new MemoryStore();
+    const recipe = {
+      schemaVersion: 1,
+      domain: 'example.com',
+      popupSelector: '[id="consent-dialog"]',
+      removeHtmlClasses: ['sp-message-open'],
+      release: {
+        bodyPosition: true,
+        bodyOverflow: true,
+        bodyWidth: true,
+        htmlOverflow: false,
+        bodyAriaHidden: false,
+        htmlAriaHidden: false,
+      },
+    };
+    expect((await setPopupCleanupRecipe(store, recipe, true)).state).toBe('applied');
+    expect(store.state.popupCleanupRecipes).toEqual([recipe]);
+    expect((await setPopupCleanupRecipe(store, recipe, false)).state).toBe('applied');
+    expect(store.state.popupCleanupRecipes).toEqual([]);
+  });
+
+  it('rejects unsafe or non-origin popup cleanup recipes', async () => {
+    const store = new MemoryStore();
+    const recipe = {
+      schemaVersion: 1,
+      domain: 'example.com',
+      popupSelector: 'body',
+      removeHtmlClasses: ['sp-message-open'],
+      release: {
+        bodyPosition: true,
+        bodyOverflow: true,
+        bodyWidth: true,
+        htmlOverflow: false,
+        bodyAriaHidden: false,
+        htmlAriaHidden: false,
+      },
+    };
+    expect((await setPopupCleanupRecipe(store, recipe, true)).state).toBe('failed');
+    expect(
+      (
+        await setPopupCleanupRecipe(
+          store,
+          {
+            ...recipe,
+            popupSelector: '[id="dialog"]',
+            domain: 'https://example.com/path',
+          },
+          true,
+        )
+      ).state,
+    ).toBe('failed');
+    expect(store.state.popupCleanupRecipes).toEqual([]);
   });
 
   it('preserves partial application in status after the rule operation completes', async () => {

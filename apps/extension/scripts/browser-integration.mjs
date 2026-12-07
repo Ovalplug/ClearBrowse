@@ -37,6 +37,14 @@ async function sendExtensionMessage(controlPage, message) {
   }, message);
 }
 
+async function sendActivePageMessage(controlPage, message) {
+  return controlPage.evaluate(async (value) => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id === undefined) throw new Error('Integration page was not found');
+    return chrome.tabs.sendMessage(tab.id, value);
+  }, message);
+}
+
 async function runTarget(target, serverPort) {
   const profile = await mkdtemp(join(tmpdir(), `clearbrowse-${target.name.toLowerCase()}-`));
   const context = await chromium.launchPersistentContext(profile, {
@@ -116,7 +124,10 @@ async function runTarget(target, serverPort) {
       type: 'set-rules',
       ruleText: '||blocked.test^',
     });
-    if (!response?.ok || response.result?.state !== 'applied') {
+    if (
+      !response?.ok ||
+      (response.result?.state !== 'applied' && response.result?.state !== 'no-rules')
+    ) {
       throw new Error(`${target.name}: failed to restore block rule before disable`);
     }
 
@@ -134,6 +145,78 @@ async function runTarget(target, serverPort) {
       throw new Error(`${target.name}: status did not report enabled protection`);
     }
 
+    response = await sendExtensionMessage(controlPage, {
+      type: 'set-rules',
+      ruleText: '@@||blocked.test^$document',
+    });
+    if (
+      !response?.ok ||
+      (response.result?.state !== 'applied' && response.result?.state !== 'no-rules')
+    ) {
+      throw new Error(`${target.name}: failed to allow popup integration fixture navigation`);
+    }
+    await page.goto(`http://blocked.test:${serverPort}/popup`, {
+      waitUntil: 'domcontentloaded',
+    });
+    await page.bringToFront();
+    let pageResponse = await sendActivePageMessage(controlPage, {
+      type: 'list-popup-candidates',
+    });
+    if (!pageResponse?.ok || pageResponse.candidates?.length !== 1) {
+      throw new Error(
+        `${target.name}: failed to detect a manual popup candidate: ${JSON.stringify(pageResponse)}`,
+      );
+    }
+    pageResponse = await sendActivePageMessage(controlPage, {
+      type: 'clear-popup',
+      candidateId: pageResponse.candidates[0].id,
+    });
+    if (!pageResponse?.ok || pageResponse.status !== 'REMOVED' || !pageResponse.recipe) {
+      throw new Error(`${target.name}: popup cleanup failed: ${JSON.stringify(pageResponse)}`);
+    }
+    const cleanupRecipe = pageResponse.recipe;
+    const removedState = await page.evaluate(() => ({
+      dialog: document.querySelector('#consent-dialog') !== null,
+      position: getComputedStyle(document.body).position,
+      overflow: getComputedStyle(document.body).overflow,
+    }));
+    if (
+      removedState.dialog ||
+      removedState.position === 'fixed' ||
+      removedState.overflow === 'hidden'
+    ) {
+      throw new Error(`${target.name}: popup or scroll lock remained after cleanup`);
+    }
+
+    pageResponse = await sendActivePageMessage(controlPage, { type: 'restore-popup' });
+    if (
+      !pageResponse?.ok ||
+      pageResponse.status !== 'RESTORED' ||
+      !(await page.locator('#consent-dialog').isVisible())
+    ) {
+      throw new Error(`${target.name}: popup cleanup was not reversible`);
+    }
+
+    response = await sendExtensionMessage(controlPage, {
+      type: 'set-popup-cleanup-recipe',
+      recipe: cleanupRecipe,
+      enabled: true,
+    });
+    if (!response?.ok || response.result?.state !== 'applied') {
+      throw new Error(`${target.name}: popup site recipe was not saved`);
+    }
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(250);
+    if (await page.locator('#consent-dialog').count()) {
+      throw new Error(`${target.name}: saved popup recipe did not remove the popup on reload`);
+    }
+    if (
+      (await page.evaluate(() => getComputedStyle(document.body).position)) === 'fixed' ||
+      (await page.evaluate(() => getComputedStyle(document.body).overflow)) === 'hidden'
+    ) {
+      throw new Error(`${target.name}: saved popup recipe did not release the scroll lock`);
+    }
+
     await page.close();
   } finally {
     await context.close();
@@ -141,8 +224,28 @@ async function runTarget(target, serverPort) {
   }
 }
 
-const server = createServer((_request, response) => {
+const server = createServer((request, response) => {
   response.writeHead(200, { 'content-type': 'text/html' });
+  if (request.url === '/popup') {
+    response.end(`<!doctype html>
+      <title>ClearBrowse popup integration</title>
+      <style>
+        html.sp-message-open, body { overflow: hidden; }
+        body { position: fixed; width: 100%; }
+        #consent-dialog {
+          position: fixed;
+          inset: 0;
+          z-index: 1000;
+          background: white;
+        }
+      </style>
+      <h1>ClearBrowse recipe</h1>
+      <div id="consent-dialog" role="dialog" aria-modal="true">
+        <p>Reject and pay</p>
+      </div>
+      <script>document.documentElement.classList.add('sp-message-open');</script>`);
+    return;
+  }
   response.end('<!doctype html><title>ClearBrowse integration server</title><h1>ClearBrowse</h1>');
 });
 

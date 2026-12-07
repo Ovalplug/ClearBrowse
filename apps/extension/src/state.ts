@@ -1,4 +1,5 @@
 import { normalizeDnrDomain } from './compiler.js';
+import { validatePopupCleanupRecipes } from './popup-cleanup.js';
 import type {
   DnrCondition,
   DnrResourceType,
@@ -170,6 +171,7 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
       'cookieConsentEnabled',
       'cookieConsentStatus',
       'cookieConsentCounts',
+      'popupCleanupRecipes',
       'ruleText',
       'dynamicRules',
     ]) ||
@@ -191,6 +193,8 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
       )) ||
     (value.cookieConsentCounts !== undefined &&
       !validCookieConsentCounts(value.cookieConsentCounts)) ||
+    (value.popupCleanupRecipes !== undefined &&
+      validatePopupCleanupRecipes(value.popupCleanupRecipes) === null) ||
     typeof value.ruleText !== 'string' ||
     value.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS ||
     !Array.isArray(value.dynamicRules)
@@ -237,6 +241,10 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
         value.cookieConsentCounts === undefined
           ? emptyCookieConsentCounts()
           : (value.cookieConsentCounts as Record<(typeof cookieConsentStatuses)[number], number>),
+      popupCleanupRecipes:
+        value.popupCleanupRecipes === undefined
+          ? []
+          : (validatePopupCleanupRecipes(value.popupCleanupRecipes) ?? []),
       ruleText: value.ruleText,
       dynamicRules,
     },
@@ -265,6 +273,7 @@ export function createExtensionStateStore(area: BrowserLocalStorageArea): Extens
             cookieConsentEnabled: true,
             cookieConsentStatus: 'NOT_DETECTED',
             cookieConsentCounts: emptyCookieConsentCounts(),
+            popupCleanupRecipes: [],
             ruleText: '',
             dynamicRules: [],
           },

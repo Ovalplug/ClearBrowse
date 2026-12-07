@@ -230,15 +230,104 @@ network filtering remains independent if cosmetic compilation or application fai
 **Acceptance:** each integration has positive, negative, ambiguous, and changed-page tests;
 unsupported or unverifiable outcomes are not reported as successful rejection.
 
-**Status:** Complete for implementation and deterministic fixtures. The `@clearbrowse/cookies`
-package models the required status set and recognizes OneTrust, Cookiebot, Didomi, and
-Usercentrics reject controls plus a confidence-gated generic Reject All flow. It never performs an
-accept action. Rejection is reported as attempted until banner/reject-control disappearance is
-verified; unverifiable and unsupported banners remain distinct. Minimal aggregate outcome counts
-are stored locally, without domains or browsing history. The extension content script runs the
-detector at document idle and on its storage-change path, and the popup exposes an enable/disable
-control. Real site integration evidence remains browser-specific and must be recorded per CMP
-version under the same manual matrix discipline.
+**Status:** Complete for initial rejection detection and deterministic fixtures. The
+`@clearbrowse/cookies` package models the required status set and recognizes OneTrust, Cookiebot,
+Didomi, and Usercentrics reject controls plus a confidence-gated generic Reject All flow. It never
+performs an accept action. Rejection is reported as attempted until banner/reject-control
+disappearance is verified; unverifiable and unsupported banners remain distinct. Minimal aggregate
+outcome counts are stored locally, without domains or browsing history. The extension content
+script runs the detector at document idle and on its storage-change path, and the popup exposes an
+enable/disable control. Real site integration evidence remains browser-specific and must be
+recorded per CMP version under the same manual matrix discipline. Post-choice popup cleanup is a
+separate capability described below.
+
+### 7.3 Add verified post-choice popup cleanup
+
+- Separate cookie rejection from visual popup removal. Hiding or removing a popup must not change
+  a consent outcome to `REJECTED`.
+- Add a user-initiated `Clear popups from this page` action to the extension. Scope manual cleanup
+  to the active origin by default; do not collect, display, or persist full page paths.
+- Present two manual cleanup modes:
+  - `Once`: clear the currently visible qualifying popup and release its scroll lock until
+    navigation; and
+  - `Always on this site`: apply the resulting reviewed selector/scroll-lock recipe on future
+    visits, with a visible per-site enable, disable, and delete control.
+- Let the user select a popup when more than one qualifying modal is present or automatic
+  classification is uncertain. Highlight the candidate without changing it, then require an
+  explicit confirmation before removal.
+- Preserve the popup node and affected page styles in memory so a `Restore page` action can reverse
+  manual cleanup for the current document. Persist only a bounded, validated site recipe for the
+  user-approved mode, never captured page content or arbitrary downloaded scripts.
+- Report automatic and user-requested cleanup distinctly. Manual cleanup must not count as cookie
+  rejection, and the UI must warn that it does not record a consent choice and may bypass a site's
+  consent-or-access gate.
+- Apply automatic cleanup only after ClearBrowse has evidence that optional consent was rejected or
+  the CMP exposes a privacy-safe equivalent state. Continue to report `UNSUPPORTED` when neither an
+  explicit free rejection control nor a trustworthy rejection state is available.
+- Model a separate popup outcome, including `NOT_DETECTED`, `DETECTED`, `REMOVAL_ATTEMPTED`,
+  `REMOVED`, `RESTORATION_FAILED`, `UNSUPPORTED`, and `ERROR`.
+- Support both layers of a modal:
+  - hide the host-page wrapper when the consent UI is in a cross-origin iframe; and
+  - restore any page-owned scroll, position, focus, and inert/aria side effects only through a
+    reviewed, site-specific adapter.
+- Keep generic cosmetic hiding data-only. Isolate trusted site-specific restoration code in the
+  extension and review it as source code rather than downloaded rule content.
+- Make cleanup idempotent, handle delayed insertion/reinsertion, and preserve the prior state for
+  teardown, per-site disable, navigation, or extension updates.
+- Gate arbitrary manual recipes behind trusted extension code and a versioned schema. Allow only
+  bounded CSS selectors and declared style/class restorations; reject executable code, event
+  handlers, network requests, cookie writes, and broad selectors such as `body`, `html`, or `*`.
+- Never click `Accept`, `Accept All`, subscription, payment, or login controls as a fallback.
+- Never remove an access gate that conceals, withholds, or substitutes the requested page content.
+  Paywalls, consent-or-pay purchase flows, authentication walls, and other commercial access
+  controls remain visible and report `UNSUPPORTED`.
+
+**Acceptance:** a verified rejection can lead to removal of the remaining non-content-gating popup,
+while `Clear popups from this page` can perform an explicit, reversible manual cleanup and optional
+per-site repeat. Normal page interaction is restored, and failure to restore scrolling/focus is
+visible as `RESTORATION_FAILED`. The action never clicks accept/pay controls; no cleanup writes
+cookies, consent storage, or browsing history; and popup removal is never counted as consent
+rejection.
+
+**Status:** The extension now provides user-confirmed, origin-scoped `Clear popups from this page`
+controls for the current document or future visits, candidate selection, in-document restoration,
+per-site recipe deletion, and delayed-popup cleanup. Recipes are validated and bounded, contain no
+full paths or scripts, and are applied separately from cookie outcomes. Bundled-Chromium coverage
+verifies detection, removal, scroll restoration, undo, persistence, and reload behavior. Automatic
+consent-or-pay cleanup remains gated as documented below.
+
+### 7.4 Validate the reject-and-pay example
+
+A manual feasibility check on BBC Good Food's macaroni-cheese recipe was performed on 2026-12-07.
+The observed Sourcepoint CMP is a full-viewport, fixed host-page dialog containing a cross-origin
+consent iframe. It offers `Reject & Pay` and `Accept All & Continue`; no free `Reject All` control
+was present. The host page places the body in a fixed, non-scrolling state while the modal is open.
+
+The visual removal is technically feasible without accessing the iframe: a domain-scoped cosmetic
+rule can hide the host wrapper, and a trusted site-specific adapter can restore scrolling. A
+temporary browser probe confirmed that the rendered recipe remained available and scrolling could
+be restored after hiding the wrapper. The wrapper identifier and Sourcepoint markup are
+version-sensitive, so this evidence is not yet a stable integration.
+
+This example is **technically feasible but not currently acceptance-ready for automatic removal**:
+the displayed choice is a consent-or-pay gate, not a completed rejection, and the rejection action
+already belongs to a paid path. Before implementation, record a real CMP-version test matrix for:
+
+- an explicit free-reject outcome, a paid path, an accept path, and no prior choice;
+- Sourcepoint wrapper changes and delayed/reinserted dialogs;
+- cookie/TCF state before and after cleanup;
+- body/html scroll state, focus, modal `aria` state, and the back button;
+- whether the underlying content is complete and equivalent without the modal; and
+- Chrome, Edge, and Firefox behavior.
+
+If the site later provides a verified free-rejection state, a narrowly scoped integration may
+automatically remove only the remaining nuisance overlay. If it continues to provide only consent,
+payment, or authentication choices, ClearBrowse must leave the dialog visible and report the CMP as
+unsupported rather than bypass it or fabricate a rejection.
+
+**Gate:** do not ship a BBC Good Food or generic consent-or-pay cleanup rule until the test matrix
+demonstrates that the rule runs only after a verified rejection, does not bypass an access gate, and
+fully restores interaction state without writing consent.
 
 ## Phase 8 — DNS engine and standalone Windows application
 
@@ -348,7 +437,7 @@ Repository foundation
   -> shared types/configuration
   -> rule parser/matcher and lifecycle
   -> browser network filtering
-  -> cosmetic filtering and cookie rejection
+  -> cosmetic filtering, cookie rejection, and verified popup cleanup
   -> standalone Windows and Android DNS
   -> dashboard and optional backend
   -> Proton integration, gated by real-device feasibility
@@ -358,4 +447,6 @@ Repository foundation
 Browser, shared-engine, standalone-DNS, dashboard, and optional-backend work can proceed without
 Proton evidence. Native DNS implementation must not use a speculative Proton architecture. Proton
 integration is attempted only after standalone delivery paths are complete and gated by real-device
-feasibility.
+feasibility. Consent popup cleanup follows the same evidence-first approach: visual feasibility does
+not override a missing free-rejection path or convert a consent-or-pay gate into a rejected-consent
+outcome.

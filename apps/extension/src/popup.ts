@@ -125,6 +125,217 @@ async function send(message: unknown): Promise<unknown> {
   return getWebExtensionApi().namespace.runtime.sendMessage(message);
 }
 
+interface ActiveTab {
+  readonly id: number;
+  readonly domain: string;
+}
+
+async function activeTab(): Promise<ActiveTab | null> {
+  const tabs = await getWebExtensionApi().namespace.tabs.query({
+    active: true,
+    currentWindow: true,
+  });
+  const tab = tabs[0];
+  if (tab?.id === undefined || typeof tab.url !== 'string') return null;
+  let url: URL;
+  try {
+    url = new URL(tab.url);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  return { id: tab.id, domain: url.hostname.toLowerCase() };
+}
+
+async function sendToActiveTab(message: unknown): Promise<unknown> {
+  const tab = await activeTab();
+  if (!tab) throw new Error('Active page unavailable');
+  return getWebExtensionApi().namespace.tabs.sendMessage(tab.id, message);
+}
+
+function cleanupResult(value: unknown): Record<string, unknown> | null {
+  return isRecord(value) &&
+    typeof value.ok === 'boolean' &&
+    typeof value.status === 'string' &&
+    typeof value.message === 'string'
+    ? value
+    : null;
+}
+
+async function loadPopupCandidates(): Promise<void> {
+  const select = document.querySelector<HTMLSelectElement>('#popup-candidate');
+  const clearButton = document.querySelector<HTMLButtonElement>('#clear-popup');
+  if (!select || !clearButton) return;
+  select.replaceChildren();
+  try {
+    const response = await sendToActiveTab({ type: 'list-popup-candidates' });
+    const candidates =
+      isRecord(response) && response.ok === true && Array.isArray(response.candidates)
+        ? response.candidates.filter(
+            (candidate): candidate is Record<string, unknown> =>
+              isRecord(candidate) &&
+              typeof candidate.id === 'string' &&
+              typeof candidate.label === 'string',
+          )
+        : [];
+    if (candidates.length === 0) {
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = 'No qualifying popup detected';
+      select.append(option);
+      select.disabled = true;
+      clearButton.disabled = true;
+      return;
+    }
+    for (const candidate of candidates) {
+      const option = document.createElement('option');
+      option.value = candidate.id as string;
+      option.textContent = candidate.label as string;
+      select.append(option);
+    }
+    select.disabled = false;
+    clearButton.disabled = false;
+  } catch {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'Popup cleanup unavailable on this page';
+    select.append(option);
+    select.disabled = true;
+    clearButton.disabled = true;
+  }
+}
+
+async function loadSavedPopupRule(): Promise<void> {
+  const deleteButton = document.querySelector<HTMLButtonElement>('#delete-popup-rule');
+  if (!deleteButton) return;
+  const tab = await activeTab();
+  if (!tab) {
+    deleteButton.hidden = true;
+    return;
+  }
+  try {
+    const response = await send({ type: 'popup-cleanup-recipes' });
+    const saved =
+      isRecord(response) &&
+      response.ok === true &&
+      Array.isArray(response.recipes) &&
+      response.recipes.some(
+        (recipe) => isRecord(recipe) && recipe.schemaVersion === 1 && recipe.domain === tab.domain,
+      );
+    deleteButton.hidden = !saved;
+  } catch {
+    deleteButton.hidden = true;
+  }
+}
+
+document.querySelector('#clear-popup')?.addEventListener('click', async (event) => {
+  const button = event.target;
+  const select = document.querySelector<HTMLSelectElement>('#popup-candidate');
+  const always = document.querySelector<HTMLInputElement>('#popup-always');
+  if (!(button instanceof HTMLButtonElement) || !select || !select.value) return;
+  button.disabled = true;
+  try {
+    const rawResult = await sendToActiveTab({
+      type: 'clear-popup',
+      candidateId: select.value,
+    });
+    const result = cleanupResult(rawResult);
+    if (!result) {
+      setText(document.querySelector('#popup-result'), 'Popup cleanup could not be verified.');
+      return;
+    }
+    if (!result.ok) {
+      setText(document.querySelector('#popup-result'), result.message as string);
+      return;
+    }
+    if (always?.checked && isRecord(result.recipe)) {
+      const saved = operationResult(
+        await send({
+          type: 'set-popup-cleanup-recipe',
+          recipe: result.recipe,
+          enabled: true,
+        }),
+      );
+      if (saved?.state === 'failed') {
+        setText(
+          document.querySelector('#popup-result'),
+          `Popup cleared once, but the site rule could not be saved (${String(saved.errorCode ?? 'SAVE_FAILED')}).`,
+        );
+        return;
+      }
+      setText(
+        document.querySelector('#popup-result'),
+        'Popup cleared. This site rule is saved locally and can be deleted below.',
+      );
+      await loadSavedPopupRule();
+    } else {
+      setText(document.querySelector('#popup-result'), result.message as string);
+    }
+    await loadPopupCandidates();
+  } catch {
+    setText(document.querySelector('#popup-result'), 'Popup cleanup failed on the active page.');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector('#restore-popup')?.addEventListener('click', async (event) => {
+  const button = event.target;
+  if (!(button instanceof HTMLButtonElement)) return;
+  button.disabled = true;
+  try {
+    const result = cleanupResult(await sendToActiveTab({ type: 'restore-popup' }));
+    setText(
+      document.querySelector('#popup-result'),
+      result ? (result.message as string) : 'The page could not be restored.',
+    );
+    await loadPopupCandidates();
+  } catch {
+    setText(document.querySelector('#popup-result'), 'The active page could not be restored.');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector('#delete-popup-rule')?.addEventListener('click', async (event) => {
+  const button = event.target;
+  if (!(button instanceof HTMLButtonElement)) return;
+  button.disabled = true;
+  try {
+    const tab = await activeTab();
+    const response = await send({ type: 'popup-cleanup-recipes' });
+    const recipe =
+      tab && isRecord(response) && response.ok === true && Array.isArray(response.recipes)
+        ? response.recipes.find(
+            (entry) => isRecord(entry) && entry.schemaVersion === 1 && entry.domain === tab.domain,
+          )
+        : null;
+    if (!recipe) {
+      setText(document.querySelector('#popup-result'), 'No saved rule exists for this site.');
+      return;
+    }
+    const removed = await send({
+      type: 'set-popup-cleanup-recipe',
+      recipe,
+      enabled: false,
+    });
+    const result = operationResult(removed);
+    if (result?.state === 'failed') {
+      setText(document.querySelector('#popup-result'), 'The saved site rule could not be deleted.');
+      return;
+    }
+    setText(
+      document.querySelector('#popup-result'),
+      'Saved popup rule deleted. Existing page changes can be restored above.',
+    );
+    await loadSavedPopupRule();
+  } catch {
+    setText(document.querySelector('#popup-result'), 'The saved site rule could not be deleted.');
+  } finally {
+    button.disabled = false;
+  }
+});
+
 document.querySelector('#toggle-cookie-consent')?.addEventListener('click', async (event) => {
   const button = event.target;
   if (!(button instanceof HTMLButtonElement)) return;
@@ -423,3 +634,5 @@ function renderAllowlist(domains: readonly string[]): void {
 
 void loadStatus();
 void loadRuleText();
+void loadPopupCandidates();
+void loadSavedPopupRule();

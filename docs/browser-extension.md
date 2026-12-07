@@ -113,3 +113,21 @@ The popup can enable or disable consent handling. Outcome counts are aggregate a
 not store visited domains or full URLs. The content script rechecks DOM mutations for delayed CMPs,
 and consent outcomes are sent through the service worker so they cannot overwrite newer extension
 configuration.
+
+## Manual popup cleanup
+
+The extension popup offers a user-confirmed `Clear popups from this page` flow. ClearBrowse lists
+visible, viewport-covering dialogs with stable DOM identities and lets the user choose a candidate
+before removal. The action can apply once for the current document or save a bounded rule for the
+current hostname. A one-time cleanup can be reversed with `Restore page`, and saved site rules can
+be deleted from the popup.
+
+Cleanup removes only the selected wrapper and restores the scroll/visibility state that the wrapper
+caused. The observer reapplies cleanup if the same selected popup is inserted again. Site recipes
+store a hostname, a bounded stable selector, and declared class/style restorations. They never
+store page paths, page content, scripts, cookies, or browsing history.
+
+Manual removal is deliberately separate from cookie consent. It does not click an accept, reject,
+payment, subscription, or login control, and it is not counted as `REJECTED`. The popup warns that
+manual removal does not record consent and may bypass a consent-or-access gate. Automatic cleanup of
+consent-or-pay gates remains disabled pending verified rejection and site-specific evidence.

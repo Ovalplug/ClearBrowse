@@ -4,6 +4,7 @@ import {
   readProtectionStatus,
   setCookieConsentEnabled,
   setProtectionEnabled,
+  setPopupCleanupRecipe,
   updateCosmeticDisabled,
   updateSiteAllowlist,
 } from './controller.js';
@@ -53,6 +54,16 @@ interface RecordCookieConsentStatusMessage {
   readonly status: CookieConsentStatus;
 }
 
+interface SetPopupCleanupRecipeMessage {
+  readonly type: 'set-popup-cleanup-recipe';
+  readonly recipe: unknown;
+  readonly enabled: boolean;
+}
+
+interface PopupCleanupRecipesMessage {
+  readonly type: 'popup-cleanup-recipes';
+}
+
 const localRuleSource: RuleSource = {
   id: 'clearbrowse-local',
   kind: 'user',
@@ -76,7 +87,9 @@ function isMessage(
   | SetSiteAllowlistMessage
   | SetCosmeticDisabledMessage
   | SetCookieConsentMessage
-  | RecordCookieConsentStatusMessage {
+  | RecordCookieConsentStatusMessage
+  | SetPopupCleanupRecipeMessage
+  | PopupCleanupRecipesMessage {
   const cookieConsentStatuses: readonly string[] = [
     'NOT_DETECTED',
     'DETECTED',
@@ -90,6 +103,7 @@ function isMessage(
     isRecord(value) &&
     (value.type === 'status' ||
       value.type === 'rules' ||
+      value.type === 'popup-cleanup-recipes' ||
       (value.type === 'set-enabled' && typeof value.enabled === 'boolean') ||
       (value.type === 'set-rules' && typeof value.ruleText === 'string') ||
       (value.type === 'set-site-allowlist' &&
@@ -101,7 +115,10 @@ function isMessage(
       (value.type === 'set-cookie-consent' && typeof value.enabled === 'boolean') ||
       (value.type === 'record-cookie-consent-status' &&
         typeof value.status === 'string' &&
-        cookieConsentStatuses.includes(value.status)))
+        cookieConsentStatuses.includes(value.status)) ||
+      (value.type === 'set-popup-cleanup-recipe' &&
+        typeof value.enabled === 'boolean' &&
+        'recipe' in value))
   );
 }
 
@@ -150,43 +167,58 @@ extension.namespace.runtime.onMessage.addListener((message, _sender, sendRespons
                 }))
               : message.type === 'record-cookie-consent-status'
                 ? recordCookieConsentStatus(store, message.status)
-                : message.type === 'set-site-allowlist'
-                  ? updateSiteAllowlist(api, store, message.domain, message.allowed).then(
-                      async (result) => ({
-                        ok: true,
-                        result,
-                        status: await readProtectionStatus(api, store),
-                      }),
-                    )
-                  : (() => {
-                      if (message.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS) {
-                        return Promise.resolve({
-                          ok: false,
-                          errorCode: 'RULE_TEXT_LIMIT_EXCEEDED',
-                        });
-                      }
-                      const parsed = parseRuleList(message.ruleText, {
-                        source: localRuleSource,
-                        limits: {
-                          maxListCharacters: MAX_LOCAL_RULE_TEXT_CHARACTERS,
-                          maxRules: 5000,
-                        },
-                      });
-                      if (parsed.diagnostics.length > 0) {
-                        return Promise.resolve({
-                          ok: false,
-                          errorCode: 'RULE_LIST_INVALID',
-                          diagnostics: parsed.diagnostics,
-                        });
-                      }
-                      return applyNetworkRules(api, store, parsed.rules, {
-                        ruleText: message.ruleText,
-                      }).then(async (result) => ({
-                        ok: true,
-                        result,
-                        status: await readProtectionStatus(api, store),
-                      }));
-                    })();
+                : message.type === 'popup-cleanup-recipes'
+                  ? store
+                      .load()
+                      .then((loaded) =>
+                        loaded.ok
+                          ? { ok: true, recipes: loaded.state.popupCleanupRecipes }
+                          : { ok: false, errorCode: loaded.code },
+                      )
+                  : message.type === 'set-popup-cleanup-recipe'
+                    ? setPopupCleanupRecipe(store, message.recipe, message.enabled).then(
+                        (result) => ({
+                          ok: true,
+                          result,
+                        }),
+                      )
+                    : message.type === 'set-site-allowlist'
+                      ? updateSiteAllowlist(api, store, message.domain, message.allowed).then(
+                          async (result) => ({
+                            ok: true,
+                            result,
+                            status: await readProtectionStatus(api, store),
+                          }),
+                        )
+                      : (() => {
+                          if (message.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS) {
+                            return Promise.resolve({
+                              ok: false,
+                              errorCode: 'RULE_TEXT_LIMIT_EXCEEDED',
+                            });
+                          }
+                          const parsed = parseRuleList(message.ruleText, {
+                            source: localRuleSource,
+                            limits: {
+                              maxListCharacters: MAX_LOCAL_RULE_TEXT_CHARACTERS,
+                              maxRules: 5000,
+                            },
+                          });
+                          if (parsed.diagnostics.length > 0) {
+                            return Promise.resolve({
+                              ok: false,
+                              errorCode: 'RULE_LIST_INVALID',
+                              diagnostics: parsed.diagnostics,
+                            });
+                          }
+                          return applyNetworkRules(api, store, parsed.rules, {
+                            ruleText: message.ruleText,
+                          }).then(async (result) => ({
+                            ok: true,
+                            result,
+                            status: await readProtectionStatus(api, store),
+                          }));
+                        })();
 
   const response = operationQueue.then(operation, operation);
   operationQueue = response.then(

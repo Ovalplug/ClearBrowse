@@ -8,6 +8,14 @@ import {
   type CookieConsentStatus,
 } from '@clearbrowse/cookies';
 import type { RuleSource } from '@clearbrowse/shared';
+import {
+  applyPopupRecipe,
+  clearSelectedPopup,
+  findPopupCandidates,
+  reappliedActivePopupCleanup,
+  restorePopupCleanup,
+} from './page-popup-cleanup.js';
+import type { PopupCleanupRecipe } from './types.js';
 
 const localRuleSource: RuleSource = {
   id: 'clearbrowse-local',
@@ -26,6 +34,7 @@ interface StorageState {
   readonly ruleText?: unknown;
   readonly cosmeticDisabledDomains?: unknown;
   readonly cookieConsentEnabled?: unknown;
+  readonly popupCleanupRecipes?: unknown;
 }
 
 interface BrowserStorage {
@@ -41,6 +50,15 @@ interface BrowserStorage {
 interface BrowserRuntime {
   readonly runtime: {
     sendMessage(message: unknown): Promise<unknown>;
+    readonly onMessage?: {
+      addListener(
+        listener: (
+          message: unknown,
+          _sender: unknown,
+          sendResponse: (response: unknown) => void,
+        ) => boolean | void,
+      ): void;
+    };
   };
 }
 
@@ -64,12 +82,28 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function popupRecipeForCurrentSite(value: unknown): PopupCleanupRecipe | null {
+  if (!Array.isArray(value)) return null;
+  const entry = value.find(
+    (item): item is PopupCleanupRecipe =>
+      typeof item === 'object' &&
+      item !== null &&
+      'schemaVersion' in item &&
+      item.schemaVersion === 1 &&
+      'domain' in item &&
+      item.domain === location.hostname.toLowerCase(),
+  );
+  return entry ?? null;
+}
+
 function applyState(value: unknown): void {
   let existing = document.getElementById(styleId);
   if (existing) existing.remove();
 
   if (!isRecord(value)) return;
   const state = value as StorageState;
+  const popupRecipe = popupRecipeForCurrentSite(state.popupCleanupRecipes);
+  if (popupRecipe) applyPopupRecipe(popupRecipe, false);
   if (state.enabled !== true || typeof state.ruleText !== 'string') return;
 
   const disabledDomains = Array.isArray(state.cosmeticDisabledDomains)
@@ -99,6 +133,7 @@ async function recordConsentStatus(status: CookieConsentStatus): Promise<void> {
 let consentAttempted = false;
 let notDetectedRecorded = false;
 let consentCheckScheduled = false;
+let savedPopupRecipe: PopupCleanupRecipe | null = null;
 
 async function runConsentCheck(): Promise<void> {
   if (consentAttempted) return;
@@ -137,6 +172,9 @@ async function refresh(): Promise<void> {
   const storage = getStorage();
   try {
     const values = await storage.local.get(stateKey);
+    savedPopupRecipe = isRecord(values[stateKey])
+      ? popupRecipeForCurrentSite(values[stateKey].popupCleanupRecipes)
+      : null;
     applyState(values[stateKey]);
     await runConsentCheck();
   } catch {
@@ -160,6 +198,7 @@ storage.onChanged?.addListener((changes) => {
     oldValue.ruleText === newValue.ruleText &&
     JSON.stringify(oldValue.cosmeticDisabledDomains) ===
       JSON.stringify(newValue.cosmeticDisabledDomains) &&
+    JSON.stringify(oldValue.popupCleanupRecipes) === JSON.stringify(newValue.popupCleanupRecipes) &&
     oldValue.cookieConsentEnabled === newValue.cookieConsentEnabled
   ) {
     return;
@@ -178,3 +217,41 @@ function scheduleConsentCheck(): void {
 
 const consentObserver = new MutationObserver(scheduleConsentCheck);
 consentObserver.observe(document.documentElement, { childList: true, subtree: true });
+
+const popupObserver = new MutationObserver(() => {
+  if (savedPopupRecipe) applyPopupRecipe(savedPopupRecipe, false);
+  reappliedActivePopupCleanup();
+});
+popupObserver.observe(document.documentElement, {
+  childList: true,
+  subtree: true,
+});
+
+function getRuntime(): BrowserRuntime['runtime'] {
+  const globals = globalThis as typeof globalThis & {
+    readonly browser?: BrowserRuntime;
+    readonly chrome?: BrowserRuntime;
+  };
+  return (globals.browser ?? globals.chrome!).runtime;
+}
+
+getRuntime().onMessage?.addListener((message, _sender, sendResponse) => {
+  if (typeof message !== 'object' || message === null || !('type' in message)) return false;
+  if (message.type === 'list-popup-candidates') {
+    sendResponse({ ok: true, candidates: findPopupCandidates() });
+    return false;
+  }
+  if (message.type === 'clear-popup' && 'candidateId' in message) {
+    const result =
+      typeof message.candidateId === 'string'
+        ? clearSelectedPopup(message.candidateId)
+        : { ok: false, status: 'UNSUPPORTED', message: 'Choose a valid popup.' };
+    sendResponse(result);
+    return false;
+  }
+  if (message.type === 'restore-popup') {
+    sendResponse(restorePopupCleanup());
+    return false;
+  }
+  return false;
+});

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Local browser network filtering.",
   "minimum_chrome_version": "120",
-  "permissions": ["declarativeNetRequest", "storage"],
+  "permissions": ["activeTab", "declarativeNetRequest", "storage"],
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],

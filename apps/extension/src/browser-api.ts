@@ -14,6 +14,13 @@ export interface RuntimeMessageEvent {
 export interface WebExtensionNamespace {
   readonly declarativeNetRequest: DeclarativeNetRequestApi;
   readonly storage: { readonly local: BrowserLocalStorageArea };
+  readonly tabs: {
+    query(query: {
+      readonly active: boolean;
+      readonly currentWindow: boolean;
+    }): Promise<readonly { readonly id?: number; readonly url?: string }[]>;
+    sendMessage(tabId: number, message: unknown): Promise<unknown>;
+  };
   readonly runtime: {
     readonly onMessage: RuntimeMessageEvent;
     sendMessage(message: unknown): Promise<unknown>;

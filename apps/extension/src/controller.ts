@@ -2,6 +2,7 @@ import type { AllowBlockOverride } from '@clearbrowse/config';
 import type { ParsedRule } from '@clearbrowse/shared';
 import { compileDnrRules, normalizeDnrDomain } from './compiler.js';
 import { MAX_SITE_ALLOWLIST_ENTRIES } from './state.js';
+import { MAX_POPUP_RECIPES, validatePopupCleanupRecipe } from './popup-cleanup.js';
 import type { CookieConsentStatus } from '@clearbrowse/cookies';
 import type {
   DeclarativeNetRequestApi,
@@ -10,6 +11,7 @@ import type {
   ExtensionLocalState,
   ExtensionStateStore,
   ProtectionStatus,
+  PopupCleanupRecipe,
 } from './types.js';
 
 export type ApplyRulesState = 'applied' | 'partial' | 'disabled' | 'no-rules' | 'failed';
@@ -224,6 +226,7 @@ export async function setProtectionEnabled(
             UNSUPPORTED: 0,
             ERROR: 0,
           },
+          popupCleanupRecipes: [],
           ruleText: '',
           dynamicRules: [],
         });
@@ -436,6 +439,7 @@ export async function recordCookieConsentStatus(
       errorCode: loaded.code,
     };
   }
+
   const currentCount = loaded.state.cookieConsentCounts[status];
   try {
     await store.save({
@@ -446,6 +450,61 @@ export async function recordCookieConsentStatus(
         [status]: Math.min(Number.MAX_SAFE_INTEGER, currentCount + 1),
       },
     });
+  } catch {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: 'LOCAL_STATE_SAVE_FAILED',
+    };
+  }
+
+  return {
+    state: 'applied',
+    appliedRuleCount: loaded.state.dynamicRules.length,
+    diagnostics: [],
+  };
+}
+
+export async function setPopupCleanupRecipe(
+  store: ExtensionStateStore,
+  recipeInput: unknown,
+  enabled: boolean,
+): Promise<ApplyRulesResult> {
+  const recipe = validatePopupCleanupRecipe(recipeInput);
+  if (!recipe) {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: 'INVALID_POPUP_CLEANUP_RECIPE',
+    };
+  }
+  const loaded = await loadCurrentState(store);
+  if (!loaded.ok) {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: loaded.code,
+    };
+  }
+  const recipes = new Map(loaded.state.popupCleanupRecipes.map((entry) => [entry.domain, entry]));
+  if (enabled) recipes.set(recipe.domain, recipe);
+  else recipes.delete(recipe.domain);
+  if (recipes.size > MAX_POPUP_RECIPES) {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: 'POPUP_CLEANUP_RECIPE_LIMIT_EXCEEDED',
+    };
+  }
+  const popupCleanupRecipes: PopupCleanupRecipe[] = [...recipes.values()].sort((left, right) =>
+    left.domain.localeCompare(right.domain),
+  );
+  try {
+    await store.save({ ...loaded.state, popupCleanupRecipes });
   } catch {
     return {
       state: 'failed',

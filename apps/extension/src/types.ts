@@ -49,8 +49,37 @@ export interface ExtensionLocalState {
   readonly cookieConsentEnabled: boolean;
   readonly cookieConsentStatus: CookieConsentStatus;
   readonly cookieConsentCounts: Readonly<Record<CookieConsentStatus, number>>;
+  readonly popupCleanupRecipes: readonly PopupCleanupRecipe[];
   readonly ruleText: string;
   readonly dynamicRules: readonly DnrRule[];
+}
+
+export interface PopupCleanupRecipe {
+  readonly schemaVersion: 1;
+  readonly domain: string;
+  readonly popupSelector: string;
+  readonly removeHtmlClasses: readonly string[];
+  readonly release: {
+    readonly bodyPosition: boolean;
+    readonly bodyOverflow: boolean;
+    readonly bodyWidth: boolean;
+    readonly htmlOverflow: boolean;
+    readonly bodyAriaHidden: boolean;
+    readonly htmlAriaHidden: boolean;
+  };
+}
+
+export interface PopupCandidate {
+  readonly id: string;
+  readonly label: string;
+  readonly tagName: string;
+}
+
+export interface PopupCleanupResult {
+  readonly ok: boolean;
+  readonly status: 'REMOVED' | 'RESTORED' | 'UNSUPPORTED' | 'ERROR';
+  readonly message: string;
+  readonly recipe?: PopupCleanupRecipe;
 }
 
 export type ExtensionStateLoadResult =
