@@ -38,12 +38,26 @@ interface BrowserStorage {
   };
 }
 
+interface BrowserRuntime {
+  readonly runtime: {
+    sendMessage(message: unknown): Promise<unknown>;
+  };
+}
+
 function getStorage(): BrowserStorage {
   const globals = globalThis as typeof globalThis & {
     readonly browser?: { readonly storage: BrowserStorage };
     readonly chrome?: { readonly storage: BrowserStorage };
   };
   return globals.browser?.storage ?? globals.chrome!.storage;
+}
+
+function sendRuntimeMessage(message: unknown): Promise<unknown> {
+  const globals = globalThis as typeof globalThis & {
+    readonly browser?: BrowserRuntime;
+    readonly chrome?: BrowserRuntime;
+  };
+  return (globals.browser ?? globals.chrome!).runtime.sendMessage(message);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -75,40 +89,16 @@ function applyState(value: unknown): void {
 }
 
 async function recordConsentStatus(status: CookieConsentStatus): Promise<void> {
-  const storage = getStorage();
   try {
-    const values = await storage.local.get(stateKey);
-    const state = values[stateKey];
-    if (!isRecord(state)) return;
-    const rawCounts = isRecord(state.cookieConsentCounts) ? state.cookieConsentCounts : {};
-    const current =
-      typeof rawCounts[status] === 'number' && Number.isSafeInteger(rawCounts[status])
-        ? (rawCounts[status] as number)
-        : 0;
-    await storage.local.set({
-      [stateKey]: {
-        ...state,
-        cookieConsentStatus: status,
-        cookieConsentCounts: {
-          NOT_DETECTED: typeof rawCounts.NOT_DETECTED === 'number' ? rawCounts.NOT_DETECTED : 0,
-          DETECTED: typeof rawCounts.DETECTED === 'number' ? rawCounts.DETECTED : 0,
-          REJECTION_ATTEMPTED:
-            typeof rawCounts.REJECTION_ATTEMPTED === 'number' ? rawCounts.REJECTION_ATTEMPTED : 0,
-          REJECTED: typeof rawCounts.REJECTED === 'number' ? rawCounts.REJECTED : 0,
-          VERIFICATION_FAILED:
-            typeof rawCounts.VERIFICATION_FAILED === 'number' ? rawCounts.VERIFICATION_FAILED : 0,
-          UNSUPPORTED: typeof rawCounts.UNSUPPORTED === 'number' ? rawCounts.UNSUPPORTED : 0,
-          ERROR: typeof rawCounts.ERROR === 'number' ? rawCounts.ERROR : 0,
-          [status]: current + 1,
-        },
-      },
-    });
+    await sendRuntimeMessage({ type: 'record-cookie-consent-status', status });
   } catch {
     // Consent outcome storage failure must not disable page filtering.
   }
 }
 
 let consentAttempted = false;
+let notDetectedRecorded = false;
+let consentCheckScheduled = false;
 
 async function runConsentCheck(): Promise<void> {
   if (consentAttempted) return;
@@ -125,12 +115,15 @@ async function runConsentCheck(): Promise<void> {
 
   const candidate = detectConsentCandidate(document);
   if (!candidate) {
+    if (notDetectedRecorded) return;
+    notDetectedRecorded = true;
     const result = attemptConsentRejection(document);
     await recordConsentStatus(result.status);
     return;
   }
 
   consentAttempted = true;
+  await recordConsentStatus('DETECTED');
   const attempted = attemptConsentRejection(document);
   await recordConsentStatus(attempted.status);
   if (attempted.status !== 'REJECTION_ATTEMPTED') return;
@@ -155,5 +148,33 @@ void refresh();
 
 const storage = getStorage();
 storage.onChanged?.addListener((changes) => {
-  if (Object.hasOwn(changes, stateKey)) void refresh();
+  if (!Object.hasOwn(changes, stateKey)) return;
+  const change = changes[stateKey];
+  if (!isRecord(change)) return;
+  const oldValue = change.oldValue;
+  const newValue = change.newValue;
+  if (
+    isRecord(oldValue) &&
+    isRecord(newValue) &&
+    oldValue.enabled === newValue.enabled &&
+    oldValue.ruleText === newValue.ruleText &&
+    JSON.stringify(oldValue.cosmeticDisabledDomains) ===
+      JSON.stringify(newValue.cosmeticDisabledDomains) &&
+    oldValue.cookieConsentEnabled === newValue.cookieConsentEnabled
+  ) {
+    return;
+  }
+  void refresh();
 });
+
+function scheduleConsentCheck(): void {
+  if (consentCheckScheduled || consentAttempted) return;
+  consentCheckScheduled = true;
+  window.setTimeout(() => {
+    consentCheckScheduled = false;
+    void runConsentCheck();
+  }, 250);
+}
+
+const consentObserver = new MutationObserver(scheduleConsentCheck);
+consentObserver.observe(document.documentElement, { childList: true, subtree: true });

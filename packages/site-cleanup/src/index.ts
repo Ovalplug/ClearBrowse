@@ -32,8 +32,8 @@ export function compileCosmeticRules(
     return { css: '', appliedRuleIds: [], diagnostics: [] };
   }
 
-  const selectors: string[] = [];
-  const appliedRuleIds: string[] = [];
+  const selectorRuleIds = new Map<string, string>();
+  const exceptions = new Set<string>();
   const diagnostics: string[] = [];
   const maxCssCharacters = options.maxCssCharacters ?? 512 * 1024;
 
@@ -51,21 +51,22 @@ export function compileCosmeticRules(
       continue;
     }
     if (cosmetic.exception) {
-      selectors.splice(
-        0,
-        selectors.length,
-        ...selectors.filter((selector) => selector !== cosmetic.selector),
-      );
+      exceptions.add(cosmetic.selector);
       continue;
     }
-    if (!selectors.includes(cosmetic.selector)) {
-      selectors.push(cosmetic.selector);
-      appliedRuleIds.push(rule.id);
-    }
+    if (!selectorRuleIds.has(cosmetic.selector)) selectorRuleIds.set(cosmetic.selector, rule.id);
   }
 
-  if (selectors.length === 0) return { css: '', appliedRuleIds, diagnostics };
-  const css = `${selectors.join(',\n')} {\n  display: none !important;\n}\n`;
+  const effectiveSelectors = [...selectorRuleIds.keys()].filter(
+    (selector) => !exceptions.has(selector),
+  );
+  const effectiveRuleIds = effectiveSelectors
+    .map((selector) => selectorRuleIds.get(selector))
+    .filter((ruleId): ruleId is string => ruleId !== undefined);
+  if (effectiveSelectors.length === 0) {
+    return { css: '', appliedRuleIds: effectiveRuleIds, diagnostics };
+  }
+  const css = `${effectiveSelectors.join(',\n')} {\n  display: none !important;\n}\n`;
   if (css.length > maxCssCharacters) {
     return {
       css: '',
@@ -73,5 +74,5 @@ export function compileCosmeticRules(
       diagnostics: [...diagnostics, 'Cosmetic CSS exceeds the maximum size'],
     };
   }
-  return { css, appliedRuleIds, diagnostics };
+  return { css, appliedRuleIds: effectiveRuleIds, diagnostics };
 }

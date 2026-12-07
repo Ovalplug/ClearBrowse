@@ -3,6 +3,7 @@ import { parseRuleList } from '@clearbrowse/rules';
 import type { RuleSource } from '@clearbrowse/shared';
 import {
   applyNetworkRules,
+  recordCookieConsentStatus,
   readProtectionStatus,
   setCookieConsentEnabled,
   setProtectionEnabled,
@@ -54,6 +55,7 @@ class MemoryStore implements ExtensionStateStore {
   state: ExtensionLocalState = {
     schemaVersion: 1,
     enabled: true,
+    networkStatus: 'no-rules',
     siteAllowlist: [],
     cosmeticDisabledDomains: [],
     cookieConsentEnabled: true,
@@ -180,6 +182,28 @@ describe('extension rule application and controls', () => {
     expect(store.state.cookieConsentEnabled).toBe(false);
     expect((await setCookieConsentEnabled(store, true)).state).toBe('applied');
     expect(store.state.cookieConsentEnabled).toBe(true);
+  });
+
+  it('records consent outcomes without replacing network settings', async () => {
+    const store = new MemoryStore();
+    await applyNetworkRules(new MemoryDnr(), store, parse('||ads.example^'), {
+      ruleText: '||ads.example^',
+    });
+    const originalRules = store.state.dynamicRules;
+    const result = await recordCookieConsentStatus(store, 'REJECTED');
+    expect(result.state).toBe('applied');
+    expect(store.state.cookieConsentStatus).toBe('REJECTED');
+    expect(store.state.cookieConsentCounts.REJECTED).toBe(1);
+    expect(store.state.dynamicRules).toBe(originalRules);
+  });
+
+  it('preserves partial application in status after the rule operation completes', async () => {
+    const api = new MemoryDnr();
+    const store = new MemoryStore();
+    const rules = [...parse('||ads.example^'), ...parse('example.com##.ad')];
+    const applied = await applyNetworkRules(api, store, rules);
+    expect(applied.state).toBe('partial');
+    expect((await readProtectionStatus(api, store)).state).toBe('partial');
   });
 
   it('stores per-site cosmetic disables separately from network rules', async () => {

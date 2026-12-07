@@ -35,6 +35,13 @@ describe('platform-neutral cosmetic compiler', () => {
     ).toBe('');
   });
 
+  it('applies an exception regardless of its position in the list', () => {
+    const result = parseRuleList('@@example.com##.advertisement\nexample.com##.advertisement', {
+      source,
+    });
+    expect(compileCosmeticRules(result.rules, { hostname: 'example.com' }).css).toBe('');
+  });
+
   it('reports procedural extended selectors without applying them', () => {
     const result = parseRuleList('example.com#?#.sponsored:has(a)', { source });
     const compiled = compileCosmeticRules(result.rules, { hostname: 'example.com' });

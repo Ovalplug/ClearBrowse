@@ -2,6 +2,7 @@ import type { AllowBlockOverride } from '@clearbrowse/config';
 import type { ParsedRule } from '@clearbrowse/shared';
 import { compileDnrRules, normalizeDnrDomain } from './compiler.js';
 import { MAX_SITE_ALLOWLIST_ENTRIES } from './state.js';
+import type { CookieConsentStatus } from '@clearbrowse/cookies';
 import type {
   DeclarativeNetRequestApi,
   DnrCompilationResult,
@@ -148,6 +149,11 @@ export async function applyNetworkRules(
   });
   const nextState: ExtensionLocalState = {
     ...previousState,
+    networkStatus: !hasBlockingRules(compiled.rules)
+      ? 'no-rules'
+      : compiled.diagnostics.some((diagnostic) => diagnostic.code !== 'SUPPORTED')
+        ? 'partial'
+        : 'active',
     dynamicRules: compiled.rules,
     ...(options.ruleText === undefined ? {} : { ruleText: options.ruleText }),
   };
@@ -204,6 +210,7 @@ export async function setProtectionEnabled(
         await store.save({
           schemaVersion: 1,
           enabled: false,
+          networkStatus: 'no-rules',
           siteAllowlist: [],
           cosmeticDisabledDomains: [],
           cookieConsentEnabled: false,
@@ -307,6 +314,11 @@ export async function updateSiteAllowlist(
     ...previousState,
     siteAllowlist: normalizedAllowlist,
     dynamicRules: nextRules,
+    networkStatus: !hasBlockingRules(nextRules)
+      ? 'no-rules'
+      : diagnostics.some((diagnostic) => diagnostic.code !== 'SUPPORTED')
+        ? 'partial'
+        : previousState.networkStatus,
   };
   const replaced = await replaceRules(api, store, previousState, nextState);
   if (replaced.errorCode) {
@@ -411,6 +423,44 @@ export async function setCookieConsentEnabled(
   };
 }
 
+export async function recordCookieConsentStatus(
+  store: ExtensionStateStore,
+  status: CookieConsentStatus,
+): Promise<ApplyRulesResult> {
+  const loaded = await loadCurrentState(store);
+  if (!loaded.ok) {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: loaded.code,
+    };
+  }
+  const currentCount = loaded.state.cookieConsentCounts[status];
+  try {
+    await store.save({
+      ...loaded.state,
+      cookieConsentStatus: status,
+      cookieConsentCounts: {
+        ...loaded.state.cookieConsentCounts,
+        [status]: Math.min(Number.MAX_SAFE_INTEGER, currentCount + 1),
+      },
+    });
+  } catch {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: 'LOCAL_STATE_SAVE_FAILED',
+    };
+  }
+  return {
+    state: 'applied',
+    appliedRuleCount: loaded.state.dynamicRules.length,
+    diagnostics: [],
+  };
+}
+
 export async function readProtectionStatus(
   api: DeclarativeNetRequestApi,
   store: ExtensionStateStore,
@@ -453,7 +503,9 @@ export async function readProtectionStatus(
         : 'inactive-no-rules'
     : rulesMatch(loaded.state.dynamicRules, dynamicRules)
       ? hasBlockingRules(loaded.state.dynamicRules)
-        ? 'active'
+        ? loaded.state.networkStatus === 'partial'
+          ? 'partial'
+          : 'active'
         : 'inactive-no-rules'
       : dynamicRules.length > 0 || loaded.state.dynamicRules.length > 0
         ? 'unavailable'

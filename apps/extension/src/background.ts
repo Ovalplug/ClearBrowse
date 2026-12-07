@@ -1,5 +1,6 @@
 import {
   applyNetworkRules,
+  recordCookieConsentStatus,
   readProtectionStatus,
   setCookieConsentEnabled,
   setProtectionEnabled,
@@ -10,6 +11,7 @@ import { getWebExtensionApi } from './browser-api.js';
 import { createExtensionStateStore, MAX_LOCAL_RULE_TEXT_CHARACTERS } from './state.js';
 import { parseRuleList } from '@clearbrowse/rules';
 import type { RuleSource } from '@clearbrowse/shared';
+import type { CookieConsentStatus } from '@clearbrowse/cookies';
 
 interface StatusMessage {
   readonly type: 'status';
@@ -46,6 +48,11 @@ interface SetCookieConsentMessage {
   readonly enabled: boolean;
 }
 
+interface RecordCookieConsentStatusMessage {
+  readonly type: 'record-cookie-consent-status';
+  readonly status: CookieConsentStatus;
+}
+
 const localRuleSource: RuleSource = {
   id: 'clearbrowse-local',
   kind: 'user',
@@ -68,7 +75,17 @@ function isMessage(
   | RulesMessage
   | SetSiteAllowlistMessage
   | SetCosmeticDisabledMessage
-  | SetCookieConsentMessage {
+  | SetCookieConsentMessage
+  | RecordCookieConsentStatusMessage {
+  const cookieConsentStatuses: readonly string[] = [
+    'NOT_DETECTED',
+    'DETECTED',
+    'REJECTION_ATTEMPTED',
+    'REJECTED',
+    'VERIFICATION_FAILED',
+    'UNSUPPORTED',
+    'ERROR',
+  ];
   return (
     isRecord(value) &&
     (value.type === 'status' ||
@@ -81,7 +98,10 @@ function isMessage(
       (value.type === 'set-cosmetic-disabled' &&
         typeof value.domain === 'string' &&
         typeof value.disabled === 'boolean') ||
-      (value.type === 'set-cookie-consent' && typeof value.enabled === 'boolean'))
+      (value.type === 'set-cookie-consent' && typeof value.enabled === 'boolean') ||
+      (value.type === 'record-cookie-consent-status' &&
+        typeof value.status === 'string' &&
+        cookieConsentStatuses.includes(value.status)))
   );
 }
 
@@ -89,13 +109,15 @@ const extension = getWebExtensionApi();
 const api = extension.namespace.declarativeNetRequest;
 const store = createExtensionStateStore(extension.namespace.storage.local);
 
+let operationQueue: Promise<unknown> = Promise.resolve();
+
 extension.namespace.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!isMessage(message)) {
     sendResponse({ ok: false, errorCode: 'INVALID_MESSAGE' });
     return false;
   }
 
-  const response =
+  const operation = async (): Promise<unknown> =>
     message.type === 'status'
       ? readProtectionStatus(api, store).then((status) => ({ ok: true, status }))
       : message.type === 'rules'
@@ -126,38 +148,51 @@ extension.namespace.runtime.onMessage.addListener((message, _sender, sendRespons
                   result,
                   status: await readProtectionStatus(api, store),
                 }))
-              : message.type === 'set-site-allowlist'
-                ? updateSiteAllowlist(api, store, message.domain, message.allowed).then(
-                    async (result) => ({
-                      ok: true,
-                      result,
-                      status: await readProtectionStatus(api, store),
-                    }),
-                  )
-                : (() => {
-                    if (message.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS) {
-                      return Promise.resolve({ ok: false, errorCode: 'RULE_TEXT_LIMIT_EXCEEDED' });
-                    }
-                    const parsed = parseRuleList(message.ruleText, {
-                      source: localRuleSource,
-                      limits: { maxListCharacters: MAX_LOCAL_RULE_TEXT_CHARACTERS, maxRules: 5000 },
-                    });
-                    if (parsed.diagnostics.length > 0) {
-                      return Promise.resolve({
-                        ok: false,
-                        errorCode: 'RULE_LIST_INVALID',
-                        diagnostics: parsed.diagnostics,
+              : message.type === 'record-cookie-consent-status'
+                ? recordCookieConsentStatus(store, message.status)
+                : message.type === 'set-site-allowlist'
+                  ? updateSiteAllowlist(api, store, message.domain, message.allowed).then(
+                      async (result) => ({
+                        ok: true,
+                        result,
+                        status: await readProtectionStatus(api, store),
+                      }),
+                    )
+                  : (() => {
+                      if (message.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS) {
+                        return Promise.resolve({
+                          ok: false,
+                          errorCode: 'RULE_TEXT_LIMIT_EXCEEDED',
+                        });
+                      }
+                      const parsed = parseRuleList(message.ruleText, {
+                        source: localRuleSource,
+                        limits: {
+                          maxListCharacters: MAX_LOCAL_RULE_TEXT_CHARACTERS,
+                          maxRules: 5000,
+                        },
                       });
-                    }
-                    return applyNetworkRules(api, store, parsed.rules, {
-                      ruleText: message.ruleText,
-                    }).then(async (result) => ({
-                      ok: true,
-                      result,
-                      status: await readProtectionStatus(api, store),
-                    }));
-                  })();
+                      if (parsed.diagnostics.length > 0) {
+                        return Promise.resolve({
+                          ok: false,
+                          errorCode: 'RULE_LIST_INVALID',
+                          diagnostics: parsed.diagnostics,
+                        });
+                      }
+                      return applyNetworkRules(api, store, parsed.rules, {
+                        ruleText: message.ruleText,
+                      }).then(async (result) => ({
+                        ok: true,
+                        result,
+                        status: await readProtectionStatus(api, store),
+                      }));
+                    })();
 
+  const response = operationQueue.then(operation, operation);
+  operationQueue = response.then(
+    () => undefined,
+    () => undefined,
+  );
   void response
     .then(sendResponse)
     .catch(() => sendResponse({ ok: false, errorCode: 'EXTENSION_OPERATION_FAILED' }));

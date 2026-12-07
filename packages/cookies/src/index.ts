@@ -12,8 +12,10 @@ export type ConsentPlatform = 'onetrust' | 'cookiebot' | 'didomi' | 'usercentric
 export interface ConsentElement {
   readonly textContent: string | null;
   click(): void;
+  readonly isConnected?: boolean;
   matches?(selector: string): boolean;
   closest?(selector: string): ConsentElement | null;
+  querySelectorAll?(selector: string): Iterable<ConsentElement>;
 }
 
 export interface ConsentRoot {
@@ -79,7 +81,9 @@ export function detectConsentCandidate(root: ConsentRoot): ConsentCandidate | nu
   for (const dialog of root.querySelectorAll('[role="dialog"], dialog')) {
     const dialogText = normalizedText(dialog);
     if (!dialogText.includes('cookie') && !dialogText.includes('consent')) continue;
-    for (const button of root.querySelectorAll('button, [role="button"]')) {
+    const buttons = dialog.querySelectorAll?.('button, [role="button"]');
+    if (!buttons) continue;
+    for (const button of buttons) {
       if (normalizedText(button) === 'reject all') {
         return {
           platform: 'generic',
@@ -88,10 +92,7 @@ export function detectConsentCandidate(root: ConsentRoot): ConsentCandidate | nu
           element: button,
         };
       }
-      if (
-        root.querySelectorAll('button, [role="button"]') &&
-        rejectText.has(normalizedText(button))
-      ) {
+      if (rejectText.has(normalizedText(button))) {
         return {
           platform: 'generic',
           rejectSelector: 'button',
@@ -134,8 +135,11 @@ export function verifyConsentRejection(
 ): ConsentAttemptResult {
   try {
     const bannerGone = root.querySelector(candidate.bannerSelector) === null;
-    const rejectGone = root.querySelector(candidate.rejectSelector) === null;
-    if (bannerGone || rejectGone) {
+    const rejectGone =
+      candidate.element.isConnected === false ||
+      (candidate.element.isConnected === undefined &&
+        root.querySelector(candidate.rejectSelector) === null);
+    if (bannerGone && rejectGone) {
       return { status: 'REJECTED', platform: candidate.platform };
     }
   } catch {

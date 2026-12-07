@@ -4,12 +4,12 @@ ClearBrowse is a local-first privacy and content-blocking project for browsers, 
 Android. Its goal is to block ads and trackers, reject cookie consent where possible, and remove
 annoyances without disrupting Proton VPN.
 
-> **Project status:** Phases 0–4 are implemented in the shared TypeScript workspace. Phase 5 has a
-> buildable Manifest V3 extension with a local rule editor, compiler, per-site exceptions, and
-> emergency disable. No rules are bundled, and Chrome, Edge, and Firefox runtime behavior still
-> needs real-browser integration testing. Cosmetic filtering, cookie handling, native DNS, dashboard,
-> and Proton integration are not implemented. Proton integration remains deferred until the final
-> gated native-DNS phase.
+> **Project status:** Phases 0–7 are implemented in the shared TypeScript workspace and browser
+> extension. The extension has a local rule editor, DNR compiler, cosmetic filtering, consent
+> rejection, per-site controls, and emergency disable. No rule lists are bundled, so it provides no
+> out-of-box blocking until rules are supplied. Bundled Chromium is covered by browser integration;
+> Chrome, Edge, and Firefox distribution behavior still requires real-browser manual verification.
+> Native DNS, dashboard, optional backend, and Proton integration remain unimplemented and gated.
 
 ## Principles
 
@@ -59,8 +59,8 @@ docs/
 packages/
   core/            Shared filtering engine
   rules/           Safe rule parser, validator, and matcher
-  cookies/         Consent handling (planned)
-  site-cleanup/    Cosmetic filtering (planned)
+  cookies/         Consent handling
+  site-cleanup/    Cosmetic filtering
   shared/          Shared types and utilities
   config/          Versioned local configuration and validation
 services/dns/      DNS service (planned)

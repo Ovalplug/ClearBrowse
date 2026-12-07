@@ -43,6 +43,7 @@ export interface DeclarativeNetRequestApi {
 export interface ExtensionLocalState {
   readonly schemaVersion: 1;
   readonly enabled: boolean;
+  readonly networkStatus: 'active' | 'partial' | 'no-rules';
   readonly siteAllowlist: readonly string[];
   readonly cosmeticDisabledDomains: readonly string[];
   readonly cookieConsentEnabled: boolean;
@@ -62,7 +63,13 @@ export interface ExtensionStateStore {
 }
 
 export type ProtectionControlState =
-  'active' | 'inactive-no-rules' | 'disabled' | 'rules-still-active' | 'unavailable' | 'failed';
+  | 'active'
+  | 'partial'
+  | 'inactive-no-rules'
+  | 'disabled'
+  | 'rules-still-active'
+  | 'unavailable'
+  | 'failed';
 
 export interface ProtectionStatus {
   readonly state: ProtectionControlState;

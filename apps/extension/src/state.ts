@@ -63,6 +63,10 @@ const resourceTypes = new Set<DnrResourceType>([
   'other',
 ]);
 
+function hasBlockingRules(rules: readonly DnrRule[]): boolean {
+  return rules.some((rule) => rule.action.type === 'block');
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -160,6 +164,7 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
     !onlyFields(value, [
       'schemaVersion',
       'enabled',
+      'networkStatus',
       'siteAllowlist',
       'cosmeticDisabledDomains',
       'cookieConsentEnabled',
@@ -170,6 +175,10 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
     ]) ||
     value.schemaVersion !== 1 ||
     typeof value.enabled !== 'boolean' ||
+    (value.networkStatus !== undefined &&
+      value.networkStatus !== 'active' &&
+      value.networkStatus !== 'partial' &&
+      value.networkStatus !== 'no-rules') ||
     !isStringArray(value.siteAllowlist, true) ||
     value.siteAllowlist.length > MAX_SITE_ALLOWLIST_ENTRIES ||
     (value.cosmeticDisabledDomains !== undefined &&
@@ -209,6 +218,12 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
     state: {
       schemaVersion: 1,
       enabled: value.enabled,
+      networkStatus:
+        value.networkStatus === undefined
+          ? hasBlockingRules(dynamicRules)
+            ? 'active'
+            : 'no-rules'
+          : value.networkStatus,
       siteAllowlist: value.siteAllowlist,
       cosmeticDisabledDomains:
         value.cosmeticDisabledDomains === undefined ? [] : value.cosmeticDisabledDomains,
@@ -244,6 +259,7 @@ export function createExtensionStateStore(area: BrowserLocalStorageArea): Extens
           state: {
             schemaVersion: 1,
             enabled: true,
+            networkStatus: 'no-rules',
             siteAllowlist: [],
             cosmeticDisabledDomains: [],
             cookieConsentEnabled: true,

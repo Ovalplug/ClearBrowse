@@ -48,6 +48,17 @@ describe('cookie consent outcomes', () => {
     expect(verifyConsentRejection(candidateRoot, candidate).status).toBe('VERIFICATION_FAILED');
   });
 
+  it('does not report rejection when only the reject control disappears', () => {
+    const reject = element('Reject All');
+    const candidateRoot = root({
+      '#onetrust-reject-all-handler': reject,
+      '#onetrust-banner-sdk': element(),
+    });
+    const candidate = detectConsentCandidate(candidateRoot)!;
+    const changedRoot = root({ '#onetrust-banner-sdk': element() });
+    expect(verifyConsentRejection(changedRoot, candidate).status).toBe('VERIFICATION_FAILED');
+  });
+
   it('returns not detected when no recognized or confident generic banner exists', () => {
     expect(attemptConsentRejection(root({}, { 'button, [role="button"]': [] })).status).toBe(
       'NOT_DETECTED',
@@ -64,7 +75,10 @@ describe('cookie consent outcomes', () => {
 
   it('supports confident generic Reject All detection without accept fallback', () => {
     const reject = element('Reject All');
-    const dialog = element('This site uses cookies');
+    const dialog: ConsentElement = {
+      ...element('This site uses cookies'),
+      querySelectorAll: () => [reject],
+    };
     const candidateRoot = root(
       {},
       {
@@ -76,5 +90,21 @@ describe('cookie consent outcomes', () => {
       status: 'REJECTION_ATTEMPTED',
       platform: 'generic',
     });
+  });
+
+  it('does not inspect unrelated buttons outside a cookie dialog', () => {
+    const unrelatedReject = element('Reject All');
+    const dialog: ConsentElement = {
+      ...element('This site uses cookies'),
+      querySelectorAll: () => [],
+    };
+    const candidateRoot = root(
+      {},
+      {
+        '[role="dialog"], dialog': [dialog],
+        'button, [role="button"]': [unrelatedReject],
+      },
+    );
+    expect(detectConsentCandidate(candidateRoot)).toBeNull();
   });
 });

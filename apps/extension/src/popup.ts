@@ -14,6 +14,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isProtectionControlState(value: unknown): value is ProtectionControlState {
   return (
     value === 'active' ||
+    value === 'partial' ||
     value === 'inactive-no-rules' ||
     value === 'disabled' ||
     value === 'rules-still-active' ||
@@ -81,6 +82,8 @@ function statusMessage(status: ProtectionStatus): string {
   switch (status.state) {
     case 'active':
       return `Network filtering active (${status.appliedRuleCount} rules).`;
+    case 'partial':
+      return `Network filtering is partially applied (${status.appliedRuleCount} rules). Some requested rules were unsupported or exceeded browser limits.`;
     case 'inactive-no-rules':
       return 'No blocking rules installed. Filtering is not active.';
     case 'disabled':

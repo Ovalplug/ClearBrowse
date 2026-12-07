@@ -22,3 +22,4 @@ jobs:
       - run: pnpm test
       - run: pnpm typecheck
       - run: pnpm build
+      - run: xvfb-run -a pnpm --filter @clearbrowse/extension test:browser

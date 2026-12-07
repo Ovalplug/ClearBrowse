@@ -18,13 +18,15 @@ The Phase 5 extension implements local network-rule filtering through Manifest V
 - Use the emergency-disable control to remove this extension's dynamic rules. Re-enabling restores
   the last saved compiled rules.
 - Protection status compares installed rules with the saved snapshot. It distinguishes active,
-  disabled, unavailable, failed, and no-blocking-rules states.
-- Filtering is network-only. Cosmetic rules are not applied by this phase and are reported by the
-  compiler. There are no built-in rule lists; checked-in list templates are empty and disabled.
+  partial, disabled, unavailable, failed, and no-blocking-rules states.
+- Network and cosmetic filtering are both implemented. Cosmetic failures do not change network
+  filtering. There are no built-in rule lists; checked-in list templates are empty and disabled.
 - Rule input is bounded to 256 KiB and 5,000 parsed rules. The compiler uses a conservative
   5,000-rule dynamic-rule cap; actual browser quotas may be lower.
-- The extension requests only `declarativeNetRequest` and `storage`. It does not request broad host
-  access, tabs access, or store browsing history or visited URLs.
+- The extension declares `declarativeNetRequest` and `storage` permissions and does not request
+  tabs access. Its HTTP/HTTPS content script receives page DOM access on every matched site for
+  cosmetic filtering and consent handling. It does not store browsing history or visited URLs, but
+  installation warnings reflect this broad DOM access.
 
 ## Build
 
@@ -59,9 +61,10 @@ extension. Build output is generated and must not be committed.
   the publisher's assigned ID before distribution.
 
 The Firefox background model and DNR API differ from Chromium. Separate manifests and bundles keep
-those differences explicit while sharing the same compiler and controller. Browser versions,
-quotas, storage behavior, and runtime filtering have not yet been verified in Chrome, Edge, or
-Firefox. Build success is not a browser-compatibility claim.
+those differences explicit while sharing the same compiler and controller. Bundled Chromium is
+covered by automated integration. Chrome, Edge, and Firefox distribution builds, quotas, storage
+behavior, and runtime filtering still require manual verification. Build success is not a complete
+browser-compatibility claim.
 
 ## Manual integration check
 
@@ -104,7 +107,9 @@ network rule installation.
 The content script recognizes explicit reject controls for OneTrust, Cookiebot, Didomi,
 Usercentrics, and a generic dialog-only `Reject All` flow. It never clicks Accept All or accepts
 non-essential cookies. Detection is initially reported as `DETECTED`; a click is
-`REJECTION_ATTEMPTED`; banner/control removal is required for `REJECTED`.
+`REJECTION_ATTEMPTED`; removal of both the banner and reject control is required for `REJECTED`.
 `VERIFICATION_FAILED`, `UNSUPPORTED`, `ERROR`, and `NOT_DETECTED` remain separate outcomes.
 The popup can enable or disable consent handling. Outcome counts are aggregate and local; they do
-not store visited domains or full URLs.
+not store visited domains or full URLs. The content script rechecks DOM mutations for delayed CMPs,
+and consent outcomes are sent through the service worker so they cannot overwrite newer extension
+configuration.
