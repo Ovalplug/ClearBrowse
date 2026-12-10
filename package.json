@@ -1,13 +1,13 @@
 {
   "name": "clearbrowse",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=22.23.3 <23"
   },
   "scripts": {
-    "build": "turbo run build",
+    "build": "node scripts/build.mjs",
     "dev": "turbo run dev --parallel",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

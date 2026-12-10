@@ -100,6 +100,9 @@ Corepack reads the pinned `packageManager` version from `package.json`. Use `pnp
 
 ```powershell
 pnpm build         # Build workspace packages that define a build task
+pnpm build --minor # Increment the extension minor version, then build
+pnpm build --major # Increment the extension major version, then build
+pnpm build --release # Alias for --major
 pnpm dev           # Run available development tasks
 pnpm test          # Run available workspace tests
 pnpm lint          # Run available workspace lint tasks
@@ -109,8 +112,13 @@ pnpm format:check  # Check formatting without modifying files
 pnpm --filter @clearbrowse/extension build:firefox # Build Firefox MV3 package
 ```
 
-`pnpm build` builds the Chromium extension and shared TypeScript packages. The Firefox bundle is
-built separately because its Manifest V3 background entry point differs. See
+The root `pnpm build` increments the extension patch version, builds the Chromium extension, and
+builds shared TypeScript packages. `--minor` increments the middle version component and resets the
+patch to zero. `--major` and `--release` increment the first component and reset the other
+components to zero. The version in `apps/extension/package.json` is the source and is synchronized
+to both browser manifests. The root package version remains independent.
+
+The Firefox bundle is built separately because its Manifest V3 background entry point differs. See
 [docs/browser-extension.md](docs/browser-extension.md) before loading either package. The extension
 has not yet been verified in a real Chrome, Edge, or Firefox installation.
 
