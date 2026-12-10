@@ -11,22 +11,20 @@ const chromiumExtension = resolve(extensionDirectory, 'dist', 'chromium');
 
 const browserTargets = [{ name: 'Bundled Chromium' }];
 
-function waitForWorker(context) {
-  return new Promise((resolveWorker, reject) => {
-    const existing = context.serviceWorkers()[0];
-    if (existing) {
-      resolveWorker(existing);
-      return;
+async function findExtensionId(context) {
+  const page = await context.newPage();
+  try {
+    await page.goto('chrome://extensions/');
+    const extension = page.locator('extensions-item').filter({ hasText: 'ClearBrowse' }).first();
+    await extension.waitFor({ state: 'attached', timeout: 10_000 });
+    const extensionId = await extension.getAttribute('id');
+    if (extensionId === null) {
+      throw new Error('ClearBrowse extension card did not expose its ID');
     }
-    const timeout = setTimeout(
-      () => reject(new Error('Extension service worker did not start')),
-      10_000,
-    );
-    context.once('serviceworker', (worker) => {
-      clearTimeout(timeout);
-      resolveWorker(worker);
-    });
-  });
+    return extensionId;
+  } finally {
+    await page.close();
+  }
 }
 
 async function sendExtensionMessage(controlPage, message) {
@@ -58,8 +56,7 @@ async function runTarget(target, serverPort) {
   });
 
   try {
-    const worker = await waitForWorker(context);
-    const extensionId = new URL(worker.url()).hostname;
+    const extensionId = await findExtensionId(context);
     const controlPage = await context.newPage();
     await controlPage.goto(`chrome-extension://${extensionId}/popup.html`);
 
