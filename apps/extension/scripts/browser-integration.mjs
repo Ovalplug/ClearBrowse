@@ -159,6 +159,20 @@ async function runTarget(target, serverPort) {
       waitUntil: 'domcontentloaded',
     });
     await page.bringToFront();
+    await controlPage.reload({ waitUntil: 'domcontentloaded' });
+    if (
+      (await controlPage.locator('#site-domain, #cosmetic-domain, #domain-rule-domain').count()) !==
+      3
+    ) {
+      throw new Error(`${target.name}: current-site input controls are incomplete`);
+    }
+    const accordionState = await controlPage
+      .locator('details.accordion')
+      .evaluateAll((accordions) => accordions.map((accordion) => accordion.open));
+    if (accordionState[0] !== true || accordionState.slice(1).some(Boolean)) {
+      throw new Error(`${target.name}: popup accordion initial state is invalid`);
+    }
+
     let pageResponse = await sendActivePageMessage(controlPage, {
       type: 'list-popup-candidates',
     });

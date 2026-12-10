@@ -119,8 +119,9 @@ configuration.
 The extension popup offers a user-confirmed `Clear popups from this page` flow. ClearBrowse lists
 visible, viewport-covering dialogs with stable DOM identities and lets the user choose a candidate
 before removal. The action can apply once for the current document or save a bounded rule for the
-current hostname. A one-time cleanup can be reversed with `Restore page`, and saved site rules can
-be deleted from the popup.
+current hostname. The popup pre-fills site controls with the active page's hostname and keeps
+secondary tools in collapsible sections. A one-time cleanup can be reversed with `Restore page`,
+and saved site rules can be deleted from the popup.
 
 Cleanup removes only the selected wrapper and restores the scroll/visibility state that the wrapper
 caused. The observer reapplies cleanup if the same selected popup is inserted again. Site recipes

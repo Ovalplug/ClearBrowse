@@ -3,57 +3,520 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>ClearBrowse</title>
     <style>
-      body {
-        width: 280px;
-        margin: 0;
-        padding: 16px;
-        color: #17212b;
-        font:
-          14px/1.45 system-ui,
+      :root {
+        color-scheme: light;
+        --bg: #f4f7f7;
+        --surface: #ffffff;
+        --surface-muted: #f7f9f9;
+        --text: #152420;
+        --muted: #64716e;
+        --border: #dce5e2;
+        --brand: #087f6b;
+        --brand-strong: #056657;
+        --brand-soft: #e5f5f1;
+        --warning: #a54b19;
+        --warning-soft: #fff3e8;
+        --danger: #b42318;
+        --danger-soft: #fff0ee;
+        --shadow: 0 14px 35px rgb(16 42 35 / 12%);
+        font-family:
+          Inter,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
           sans-serif;
       }
 
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        width: 390px;
+        min-height: 460px;
+        max-height: 600px;
+        margin: 0;
+        overflow-y: auto;
+        color: var(--text);
+        background:
+          radial-gradient(circle at 92% -10%, rgb(8 127 107 / 16%), transparent 180px), var(--bg);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      button,
+      input,
+      select,
+      textarea {
+        color: inherit;
+        font: inherit;
+      }
+
+      button,
+      summary,
+      select,
+      input[type='checkbox'] {
+        cursor: pointer;
+      }
+
+      button:disabled,
+      select:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      .app-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 18px 18px 12px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        color: white;
+        border-radius: 11px;
+        background: linear-gradient(145deg, #0b9b81, #066b5b);
+        box-shadow: 0 8px 20px rgb(8 127 107 / 20%);
+      }
+
+      .brand-mark svg {
+        width: 19px;
+        height: 19px;
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+
       h1 {
-        margin: 0 0 12px;
-        font-size: 18px;
+        font-size: 17px;
+        letter-spacing: -0.02em;
+      }
+
+      .eyebrow {
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.11em;
+        text-transform: uppercase;
+      }
+
+      .icon-button {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        place-items: center;
+        color: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: rgb(255 255 255 / 80%);
+      }
+
+      main {
+        display: grid;
+        gap: 10px;
+        padding: 0 14px 18px;
+      }
+
+      .status-card {
+        overflow: hidden;
+        padding: 14px;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: rgb(255 255 255 / 92%);
+        box-shadow: var(--shadow);
+      }
+
+      .status-card[data-state='active'] {
+        border-color: #b8dfd5;
+      }
+
+      .status-card[data-state='failed'],
+      .status-card[data-state='unavailable'],
+      .status-card[data-state='rules-still-active'] {
+        border-color: #f3c8c2;
+        background: linear-gradient(135deg, var(--surface), var(--danger-soft));
+      }
+
+      .status-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .status-copy {
+        min-width: 0;
       }
 
       #status {
-        margin-bottom: 12px;
+        margin-top: 3px;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
       }
 
       #details {
-        color: #52616f;
-        font-size: 12px;
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 11px;
       }
 
-      label {
-        display: block;
-        margin: 14px 0 4px;
-        font-weight: 600;
+      .status-indicator {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: none;
+        padding: 4px 8px;
+        color: var(--brand-strong);
+        border-radius: 999px;
+        background: var(--brand-soft);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
       }
 
-      input,
-      select {
-        box-sizing: border-box;
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+        box-shadow: 0 0 0 3px rgb(8 127 107 / 10%);
+      }
+
+      .site-chip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        margin-top: 12px;
+        padding: 8px 10px;
+        color: #32504a;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface-muted);
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 11px;
+      }
+
+      .site-chip svg {
+        width: 14px;
+        height: 14px;
+        flex: none;
+        color: var(--brand);
+      }
+
+      #current-domain {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .primary-actions {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .button {
+        min-height: 35px;
+        padding: 8px 12px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface);
+        font-weight: 700;
+        transition:
+          border-color 120ms ease,
+          background 120ms ease,
+          transform 120ms ease;
+      }
+
+      .button:hover:not(:disabled) {
+        border-color: #aabdb7;
+        background: #f9fbfa;
+      }
+
+      .button:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      .button-primary {
+        color: white;
+        border-color: var(--brand);
+        background: var(--brand);
+      }
+
+      .button-primary:hover:not(:disabled) {
+        border-color: var(--brand-strong);
+        background: var(--brand-strong);
+      }
+
+      .button-quiet {
+        color: var(--muted);
+        background: transparent;
+      }
+
+      .button-danger {
+        color: var(--danger);
+        border-color: #f0c1ba;
+        background: var(--danger-soft);
+      }
+
+      .button-wide {
         width: 100%;
-        min-height: 32px;
+      }
+
+      details.accordion {
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: rgb(255 255 255 / 92%);
+      }
+
+      details.accordion[open] {
+        box-shadow: 0 8px 24px rgb(16 42 35 / 7%);
+      }
+
+      .accordion > summary {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 13px 14px;
+        list-style: none;
+        font-size: 13px;
+        font-weight: 750;
+        user-select: none;
+      }
+
+      .accordion > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .section-icon {
+        display: grid;
+        width: 29px;
+        height: 29px;
+        flex: none;
+        place-items: center;
+        color: var(--brand);
+        border-radius: 9px;
+        background: var(--brand-soft);
+      }
+
+      .section-icon svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      .summary-copy {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .summary-copy small {
+        display: block;
+        overflow: hidden;
+        margin-top: 1px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .chevron {
+        width: 7px;
+        height: 7px;
+        border-right: 1.8px solid var(--muted);
+        border-bottom: 1.8px solid var(--muted);
+        transform: rotate(45deg);
+        transition: transform 140ms ease;
+      }
+
+      details[open] > summary .chevron {
+        transform: rotate(225deg) translate(-1px, -1px);
+      }
+
+      .accordion-body {
+        display: grid;
+        gap: 12px;
+        padding: 0 14px 14px;
+        border-top: 1px solid #edf1ef;
+      }
+
+      .accordion-body > :first-child {
+        margin-top: 13px;
+      }
+
+      .field-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 10px;
+      }
+
+      .field {
+        display: grid;
+        gap: 5px;
+      }
+
+      .field > label,
+      .field-label {
+        color: #3f4e4a;
+        font-size: 11px;
+        font-weight: 750;
+      }
+
+      input[type='text'],
+      select,
+      textarea {
+        width: 100%;
+        min-height: 36px;
+        padding: 8px 10px;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        outline: none;
+        background: var(--surface);
+      }
+
+      input[type='text']:focus,
+      select:focus,
+      textarea:focus {
+        border-color: var(--brand);
+        box-shadow: 0 0 0 3px rgb(8 127 107 / 12%);
       }
 
       textarea {
-        box-sizing: border-box;
-        width: 100%;
-        min-height: 120px;
+        min-height: 132px;
         resize: vertical;
-        font:
-          12px/1.4 ui-monospace,
-          monospace;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .helper {
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .warning-box {
+        padding: 10px 11px;
+        color: #75401f;
+        border: 1px solid #f2cfb3;
+        border-radius: 10px;
+        background: var(--warning-soft);
+        font-size: 11px;
+      }
+
+      .check-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        color: #3f4e4a;
+        font-size: 11px;
+      }
+
+      .check-row input {
+        width: 16px;
+        height: 16px;
+        margin: 1px 0 0;
+        accent-color: var(--brand);
+      }
+
+      .button-row {
+        display: flex;
+        gap: 8px;
+      }
+
+      .button-row > * {
+        flex: 1;
+      }
+
+      .tool-card {
+        padding: 11px;
+        border: 1px solid #e4eae8;
+        border-radius: 11px;
+        background: var(--surface-muted);
+      }
+
+      .tool-card + .tool-card {
+        margin-top: -3px;
+      }
+
+      .sub-accordion {
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        background: var(--surface-muted);
+      }
+
+      .sub-accordion > summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 11px 12px;
+        list-style: none;
+        font-weight: 750;
+      }
+
+      .sub-accordion > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .sub-accordion-body {
+        display: grid;
+        gap: 10px;
+        padding: 0 10px 10px;
+      }
+
+      .tool-title {
+        margin-bottom: 8px;
+        font-size: 12px;
+        font-weight: 750;
+      }
+
+      .inline-tools {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 7px;
+      }
+
+      .inline-tools .button {
+        margin: 0;
       }
 
       #site-allowlist {
-        padding-left: 20px;
+        display: grid;
+        gap: 6px;
+        margin: 2px 0 0;
+        padding: 0;
+        list-style: none;
       }
 
       #site-allowlist li {
@@ -61,110 +524,313 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        margin: 6px 0;
+        padding: 7px 8px;
+        border-radius: 8px;
+        background: var(--surface-muted);
         overflow-wrap: anywhere;
       }
 
-      button {
-        width: 100%;
-        min-height: 36px;
-        margin-top: 8px;
-      }
-
-      button:disabled {
-        cursor: not-allowed;
-      }
-
-      .popup-cleanup-warning {
-        color: #6b3510;
-        font-size: 12px;
-      }
-
-      .inline-option {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-weight: 400;
-      }
-
-      .inline-option input {
+      #site-allowlist button {
         width: auto;
-        min-height: auto;
+        min-height: 27px;
+        padding: 4px 8px;
+        color: var(--danger);
+        border: 0;
+        background: transparent;
+        font-size: 11px;
+      }
+
+      .result {
+        min-height: 15px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .result:empty {
+        display: none;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --bg: #101816;
+          --surface: #172220;
+          --surface-muted: #1d2926;
+          --text: #e9f1ef;
+          --muted: #9eadaa;
+          --border: #30413d;
+          --brand-soft: #173c35;
+          --warning-soft: #3c281b;
+          --danger-soft: #3b201e;
+          --shadow: none;
+        }
+
+        .site-chip,
+        .icon-button,
+        .button-quiet {
+          color: var(--text);
+        }
+
+        input[type='text'],
+        select,
+        textarea {
+          color: var(--text);
+        }
       }
     </style>
   </head>
   <body>
-    <h1>ClearBrowse</h1>
-    <p id="status" role="status">Checking local protection status…</p>
-    <p id="details"></p>
-    <button id="toggle" type="button" disabled>Loading</button>
-    <h2>Popup cleanup</h2>
-    <p class="popup-cleanup-warning">
-      Clearing a popup does not reject cookies or make a consent choice. It may bypass a
-      consent-or-access prompt.
-    </p>
-    <label for="popup-candidate">Popup on this page</label>
-    <select id="popup-candidate" disabled>
-      <option value="">Looking for popups…</option>
-    </select>
-    <label class="inline-option">
-      <input id="popup-always" type="checkbox" />
-      Always clear this popup on this site
-    </label>
-    <button id="clear-popup" type="button" disabled>Clear selected popup</button>
-    <button id="restore-popup" type="button">Restore page</button>
-    <button id="delete-popup-rule" type="button" hidden>
-      Delete saved popup rule for this site
-    </button>
-    <p id="popup-result" role="status"></p>
-    <h2>Request-origin exception</h2>
-    <p>
-      Allow requests initiated by pages on a domain. Direct navigation to that domain may still be
-      blocked by a domain rule.
-    </p>
-    <label for="site-domain">Site that initiates requests</label>
-    <input id="site-domain" type="text" autocomplete="off" placeholder="example.com" />
-    <button id="allow-site" type="button">Allow requests from this site</button>
-    <ul id="site-allowlist" aria-label="Request-origin exceptions"></ul>
-    <h2>Cosmetic filtering</h2>
-    <label for="cosmetic-domain">Disable cosmetic filtering on a site</label>
-    <input id="cosmetic-domain" type="text" autocomplete="off" placeholder="example.com" />
-    <button id="disable-cosmetics" type="button">Disable on this site</button>
-    <button id="enable-cosmetics" type="button">Enable on this site</button>
-    <h2>Cookie consent</h2>
-    <button id="toggle-cookie-consent" type="button">Loading</button>
-    <h2>Destination-domain rule</h2>
-    <p>These rules match requests sent to the domain, regardless of which site initiates them.</p>
-    <label for="domain-rule-domain">Destination domain</label>
-    <input
-      id="domain-rule-domain"
-      type="text"
-      autocomplete="off"
-      placeholder="example.com"
-      maxlength="253"
-    />
-    <label for="domain-rule-action">Action</label>
-    <select id="domain-rule-action">
-      <option value="block">Block requests</option>
-      <option value="allow">Allow requests</option>
-    </select>
-    <label for="domain-rule-scope">Request scope</label>
-    <select id="domain-rule-scope">
-      <option value="all">All request types</option>
-      <option value="document">Top-level navigation only</option>
-    </select>
-    <button id="add-domain-rule" type="button">Add rule to editor</button>
-    <p>Review the generated rule below, then validate and apply it.</p>
-    <label for="rules">Advanced local network rules</label>
-    <textarea
-      id="rules"
-      maxlength="262144"
-      spellcheck="false"
-      aria-describedby="rules-help"
-    ></textarea>
-    <p id="rules-help">Paste supported ABP-style rules. No lists are bundled or downloaded.</p>
-    <p id="rules-result" role="status"></p>
-    <button id="apply-rules" type="button">Validate and apply rules</button>
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 3 5 6v5c0 4.7 2.8 8 7 10 4.2-2 7-5.3 7-10V6l-7-3Z" />
+            <path d="m9 12 2 2 4-4" />
+          </svg>
+        </span>
+        <div>
+          <div class="eyebrow">Local protection</div>
+          <h1>ClearBrowse</h1>
+        </div>
+      </div>
+      <button class="icon-button" id="toggle" type="button" disabled aria-label="Toggle protection">
+        <svg
+          viewBox="0 0 24 24"
+          width="17"
+          height="17"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M12 2v10M5.6 5.6a9 9 0 1 0 12.8 0" />
+        </svg>
+      </button>
+    </header>
+
+    <main>
+      <section class="status-card" id="status-card" data-state="loading" aria-labelledby="status">
+        <div class="status-row">
+          <div class="status-copy">
+            <div class="eyebrow">Protection status</div>
+            <p id="status" role="status">Checking local protection…</p>
+            <p id="details">Reading your local extension state.</p>
+          </div>
+          <span class="status-indicator">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="status-indicator-label">Checking</span>
+          </span>
+        </div>
+        <div class="site-chip" title="Current site">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
+          </svg>
+          <span id="current-domain">No web page selected</span>
+        </div>
+      </section>
+
+      <details class="accordion" open>
+        <summary>
+          <span class="section-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 5h16v12H4zM8 21h8M12 17v4M8 9l8 0" />
+            </svg>
+          </span>
+          <span class="summary-copy">
+            Current site
+            <small>Popup cleanup and site-specific controls</small>
+          </span>
+          <span class="chevron" aria-hidden="true"></span>
+        </summary>
+        <div class="accordion-body">
+          <div class="warning-box">
+            Clearing a popup does not reject cookies or record consent. It may bypass a
+            consent-or-access prompt.
+          </div>
+
+          <div class="field">
+            <label for="popup-candidate">Popup on this page</label>
+            <select id="popup-candidate" disabled>
+              <option value="">Looking for popups…</option>
+            </select>
+          </div>
+
+          <label class="check-row">
+            <input id="popup-always" type="checkbox" />
+            <span>Remember this cleanup for the current site</span>
+          </label>
+
+          <div class="button-row">
+            <button class="button button-primary" id="clear-popup" type="button" disabled>
+              Clear popup
+            </button>
+            <button class="button" id="restore-popup" type="button">Restore</button>
+          </div>
+          <button
+            class="button button-danger button-wide"
+            id="delete-popup-rule"
+            type="button"
+            hidden
+          >
+            Delete saved cleanup for this site
+          </button>
+          <p class="result" id="popup-result" role="status"></p>
+
+          <details class="sub-accordion">
+            <summary>
+              <span>Site filtering</span>
+              <span class="chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="sub-accordion-body">
+              <div class="tool-card">
+                <h3 class="tool-title">Cookie consent</h3>
+                <button class="button button-wide" id="toggle-cookie-consent" type="button">
+                  Loading
+                </button>
+              </div>
+
+              <div class="tool-card">
+                <h3 class="tool-title">Request-origin exception</h3>
+                <div class="inline-tools">
+                  <input
+                    id="site-domain"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="example.com"
+                  />
+                  <button class="button" id="allow-site" type="button">Allow site</button>
+                </div>
+                <p class="helper">
+                  Bypasses blocking for requests initiated here, but not direct navigation.
+                </p>
+              </div>
+
+              <div class="tool-card">
+                <h3 class="tool-title">Cosmetic filtering</h3>
+                <div class="inline-tools">
+                  <input
+                    id="cosmetic-domain"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="example.com"
+                  />
+                  <button class="button" id="disable-cosmetics" type="button">Disable</button>
+                </div>
+                <button class="button button-quiet button-wide" id="enable-cosmetics" type="button">
+                  Re-enable cosmetic filtering on this site
+                </button>
+              </div>
+              <p class="result" id="site-tools-result" role="status"></p>
+            </div>
+          </details>
+        </div>
+      </details>
+
+      <details class="accordion">
+        <summary>
+          <span class="section-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="m5 12 4 4L19 6M5 21h14M5 3h14" />
+            </svg>
+          </span>
+          <span class="summary-copy">
+            Saved site exceptions
+            <small id="allowlist-summary">No request-origin exceptions</small>
+          </span>
+          <span class="chevron" aria-hidden="true"></span>
+        </summary>
+        <div class="accordion-body">
+          <ul id="site-allowlist" aria-label="Request-origin exceptions"></ul>
+          <p class="helper" id="allowlist-empty">Sites you allow will appear here.</p>
+        </div>
+      </details>
+
+      <details class="accordion">
+        <summary>
+          <span class="section-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 3v18M3 12h18M5 5h14v14H5z" />
+            </svg>
+          </span>
+          <span class="summary-copy">
+            Rule builder
+            <small>Create a block or allow rule without ABP syntax</small>
+          </span>
+          <span class="chevron" aria-hidden="true"></span>
+        </summary>
+        <div class="accordion-body">
+          <div class="field">
+            <label for="domain-rule-domain">Destination domain</label>
+            <input
+              id="domain-rule-domain"
+              type="text"
+              autocomplete="off"
+              placeholder="example.com"
+              maxlength="253"
+            />
+          </div>
+          <div class="field-grid">
+            <div class="field">
+              <label for="domain-rule-action">Action</label>
+              <select id="domain-rule-action">
+                <option value="block">Block</option>
+                <option value="allow">Allow</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="domain-rule-scope">Request scope</label>
+              <select id="domain-rule-scope">
+                <option value="all">All requests</option>
+                <option value="document">Page navigation</option>
+              </select>
+            </div>
+          </div>
+          <button class="button button-wide" id="add-domain-rule" type="button">
+            Add rule to editor
+          </button>
+        </div>
+      </details>
+
+      <details class="accordion" id="advanced-rules">
+        <summary>
+          <span class="section-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14" />
+            </svg>
+          </span>
+          <span class="summary-copy">
+            Advanced rules
+            <small>Review and apply local ABP-style rules</small>
+          </span>
+          <span class="chevron" aria-hidden="true"></span>
+        </summary>
+        <div class="accordion-body">
+          <div class="field">
+            <label for="rules">Local network rules</label>
+            <textarea
+              id="rules"
+              maxlength="262144"
+              spellcheck="false"
+              aria-describedby="rules-help"
+            ></textarea>
+            <p class="helper" id="rules-help">
+              No community lists are bundled or downloaded. Review changes before applying.
+            </p>
+          </div>
+          <p class="result" id="rules-result" role="status"></p>
+          <button class="button button-primary button-wide" id="apply-rules" type="button">
+            Validate and apply rules
+          </button>
+        </div>
+      </details>
+    </main>
+
     <script type="module" src="src/popup.js"></script>
   </body>
 </html>

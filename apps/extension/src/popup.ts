@@ -81,32 +81,45 @@ function operationDiagnostics(result: Record<string, unknown>): string[] {
 function statusMessage(status: ProtectionStatus): string {
   switch (status.state) {
     case 'active':
-      return `Network filtering active (${status.appliedRuleCount} rules).`;
+      return `Filtering is active with ${status.appliedRuleCount} rules.`;
     case 'partial':
-      return `Network filtering is partially applied (${status.appliedRuleCount} rules). Some requested rules were unsupported or exceeded browser limits.`;
+      return `${status.appliedRuleCount} rules are active; some rules could not be applied.`;
     case 'inactive-no-rules':
-      return 'No blocking rules installed. Filtering is not active.';
+      return 'Ready to protect you, with no blocking rules added yet.';
     case 'disabled':
-      return 'Network filtering is disabled.';
+      return 'Protection is paused.';
     case 'rules-still-active':
-      return 'Protection is disabled, but browser rules are still present.';
+      return 'Protection is paused, but some browser rules remain active.';
     case 'unavailable':
-      return 'Rules are configured but not applied. Filtering is unavailable.';
+      return 'Saved rules are not currently applied.';
     case 'failed':
-      return `Unable to verify protection status (${status.errorCode ?? 'unknown error'}).`;
+      return `Status could not be verified (${status.errorCode ?? 'unknown error'}).`;
   }
 }
 
+function statusIndicator(status: ProtectionStatus): string {
+  if (status.state === 'active') return 'Protected';
+  if (status.state === 'partial') return 'Limited';
+  if (status.state === 'disabled' || status.state === 'rules-still-active') return 'Paused';
+  if (status.state === 'inactive-no-rules') return 'Ready';
+  return 'Attention';
+}
+
 function renderStatus(status: ProtectionStatus): void {
+  const statusCard = document.querySelector<HTMLElement>('#status-card');
+  if (statusCard) statusCard.dataset.state = status.state;
   setText(document.querySelector('#status'), statusMessage(status));
   setText(
     document.querySelector('#details'),
-    `Configured: ${status.configuredRuleCount}; applied: ${status.appliedRuleCount}. Cookie consent: ${status.cookieConsentEnabled ? status.cookieConsentStatus : 'disabled'}.`,
+    `${status.configuredRuleCount} configured · ${status.appliedRuleCount} applied · Cookie consent ${status.cookieConsentEnabled ? status.cookieConsentStatus.toLowerCase().replaceAll('_', ' ') : 'disabled'}`,
   );
+  setText(document.querySelector('#status-indicator-label'), statusIndicator(status));
   const button = document.querySelector<HTMLButtonElement>('#toggle');
   if (!button) return;
   const shouldOfferDisable = status.enabled === true || status.enabled === null;
-  button.textContent = shouldOfferDisable ? 'Emergency disable' : 'Enable saved rules';
+  const actionLabel = shouldOfferDisable ? 'Pause protection' : 'Resume saved protection';
+  button.ariaLabel = actionLabel;
+  button.title = actionLabel;
   button.disabled =
     !shouldOfferDisable &&
     (status.configuredRuleCount === 0 || status.state === 'inactive-no-rules');
@@ -145,6 +158,25 @@ async function activeTab(): Promise<ActiveTab | null> {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
   return { id: tab.id, domain: url.hostname.toLowerCase() };
+}
+
+async function loadActiveSite(): Promise<void> {
+  let tab: ActiveTab | null;
+  try {
+    tab = await activeTab();
+  } catch {
+    tab = null;
+  }
+  const domainLabel = document.querySelector<HTMLElement>('#current-domain');
+  if (!tab) {
+    setText(domainLabel, 'Open a web page to use site tools');
+    return;
+  }
+  setText(domainLabel, tab.domain);
+  for (const id of ['site-domain', 'cosmetic-domain', 'domain-rule-domain']) {
+    const input = document.querySelector<HTMLInputElement>(`#${id}`);
+    if (input && !input.value) input.value = tab.domain;
+  }
 }
 
 async function sendToActiveTab(message: unknown): Promise<unknown> {
@@ -208,7 +240,12 @@ async function loadPopupCandidates(): Promise<void> {
 async function loadSavedPopupRule(): Promise<void> {
   const deleteButton = document.querySelector<HTMLButtonElement>('#delete-popup-rule');
   if (!deleteButton) return;
-  const tab = await activeTab();
+  let tab: ActiveTab | null;
+  try {
+    tab = await activeTab();
+  } catch {
+    tab = null;
+  }
   if (!tab) {
     deleteButton.hidden = true;
     return;
@@ -495,19 +532,21 @@ siteAllowButton?.addEventListener('click', async () => {
         result && typeof result.errorCode === 'string'
           ? result.errorCode
           : 'SITE_ALLOWLIST_UPDATE_FAILED';
-      setText(document.querySelector('#rules-result'), `Site exception failed (${errorCode}).`);
+      setText(
+        document.querySelector('#site-tools-result'),
+        `Site exception failed (${errorCode}).`,
+      );
       return;
     }
     renderStatus(status.status);
-    siteDomain.value = '';
     setText(
-      document.querySelector('#rules-result'),
+      document.querySelector('#site-tools-result'),
       result?.state === 'partial'
         ? `Request-origin exception partially applied. ${operationDiagnostics(result).join('; ')}`
         : 'Requests initiated by this site will bypass blocking rules.',
     );
   } catch {
-    setText(document.querySelector('#rules-result'), 'The site exception update failed.');
+    setText(document.querySelector('#site-tools-result'), 'The site exception update failed.');
   } finally {
     siteAllowButton.disabled = false;
   }
@@ -544,7 +583,8 @@ domainRuleButton?.addEventListener('click', () => {
 
   const existingText = textarea.value.trimEnd();
   textarea.value = existingText ? `${existingText}\n${rule}` : rule;
-  domainInput.value = '';
+  const advancedRules = document.querySelector<HTMLDetailsElement>('#advanced-rules');
+  if (advancedRules) advancedRules.open = true;
   setText(
     document.querySelector('#rules-result'),
     'Rule added to the editor. Validate and apply it to activate filtering.',
@@ -561,13 +601,12 @@ async function updateCosmeticSetting(disabled: boolean): Promise<void> {
   });
   const status = parseStatusResponse(response);
   if (!status) {
-    setText(document.querySelector('#rules-result'), 'Cosmetic site setting failed.');
+    setText(document.querySelector('#site-tools-result'), 'Cosmetic site setting failed.');
     return;
   }
   renderStatus(status.status);
-  input.value = '';
   setText(
-    document.querySelector('#rules-result'),
+    document.querySelector('#site-tools-result'),
     disabled
       ? 'Cosmetic filtering disabled on this site.'
       : 'Cosmetic filtering enabled on this site.',
@@ -598,18 +637,21 @@ document.querySelector('#site-allowlist')?.addEventListener('click', async (even
         result && typeof result.errorCode === 'string'
           ? result.errorCode
           : 'SITE_ALLOWLIST_UPDATE_FAILED';
-      setText(document.querySelector('#rules-result'), `Site exception failed (${errorCode}).`);
+      setText(
+        document.querySelector('#site-tools-result'),
+        `Site exception failed (${errorCode}).`,
+      );
       return;
     }
     renderStatus(status.status);
     setText(
-      document.querySelector('#rules-result'),
+      document.querySelector('#site-tools-result'),
       result?.state === 'partial'
         ? `Per-site exception partially applied. ${operationDiagnostics(result).join('; ')}`
         : 'Per-site exception removed.',
     );
   } catch {
-    setText(document.querySelector('#rules-result'), 'The site exception update failed.');
+    setText(document.querySelector('#site-tools-result'), 'The site exception update failed.');
   } finally {
     target.disabled = false;
   }
@@ -630,9 +672,27 @@ function renderAllowlist(domains: readonly string[]): void {
     item.append(label, remove);
     list.append(item);
   }
+  setText(
+    document.querySelector('#allowlist-summary'),
+    domains.length === 0
+      ? 'No request-origin exceptions'
+      : `${domains.length} saved ${domains.length === 1 ? 'site' : 'sites'}`,
+  );
+  const emptyState = document.querySelector<HTMLElement>('#allowlist-empty');
+  if (emptyState) emptyState.hidden = domains.length > 0;
 }
 
 void loadStatus();
 void loadRuleText();
 void loadPopupCandidates();
 void loadSavedPopupRule();
+void loadActiveSite();
+
+for (const details of document.querySelectorAll<HTMLDetailsElement>('details.accordion')) {
+  details.addEventListener('toggle', () => {
+    if (!details.open) return;
+    for (const other of document.querySelectorAll<HTMLDetailsElement>('details.accordion')) {
+      if (other !== details) other.open = false;
+    }
+  });
+}
