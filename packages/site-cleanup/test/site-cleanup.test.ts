@@ -48,4 +48,16 @@ describe('platform-neutral cosmetic compiler', () => {
     expect(compiled.css).toBe('');
     expect(compiled.diagnostics[0]).toContain('extended selectors');
   });
+
+  it('compiles a representative 2,000-rule cosmetic set within budget', () => {
+    const lines = Array.from({ length: 2000 }, (_, index) =>
+      index % 10 === 0 ? `example.com##.ad-slot-${index}` : `other-${index}.test##.banner-${index}`,
+    ).join('\n');
+    const parsed = parseRuleList(lines, { source });
+    const start = performance.now();
+    const compiled = compileCosmeticRules(parsed.rules, { hostname: 'news.example.com' });
+    const elapsedMs = performance.now() - start;
+    expect(compiled.appliedRuleIds.length).toBe(200);
+    expect(elapsedMs).toBeLessThan(500);
+  });
 });

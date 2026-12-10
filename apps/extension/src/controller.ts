@@ -52,7 +52,12 @@ function hasBlockingRules(rules: readonly DnrRule[]): boolean {
 function canonicalRule(rule: DnrRule): string {
   const condition = Object.fromEntries(
     Object.entries(rule.condition)
-      .filter(([, value]) => value !== undefined)
+      .filter(([key, value]) => {
+        if (value === undefined || value === null) return false;
+        if (key === 'isUrlFilterCaseSensitive' && value === false) return false;
+        if (Array.isArray(value) && value.length === 0) return false;
+        return true;
+      })
       .map(([key, value]) => [key, Array.isArray(value) ? [...value].sort() : value])
       .sort(([left], [right]) => left.localeCompare(right)),
   );

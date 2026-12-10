@@ -168,8 +168,10 @@ async function runTarget(target, serverPort) {
     }
 
     response = await sendExtensionMessage(controlPage, { type: 'status' });
-    if (!response?.ok || response.status?.enabled !== true) {
-      throw new Error(`${target.name}: status did not report enabled protection`);
+    if (!response?.ok || response.status?.enabled !== true || response.status?.state !== 'active') {
+      throw new Error(
+        `${target.name}: status did not report active protection: ${JSON.stringify(response)}`,
+      );
     }
 
     response = await sendExtensionMessage(controlPage, {

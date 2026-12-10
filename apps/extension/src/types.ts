@@ -76,9 +76,19 @@ export interface PopupCandidate {
   readonly tagName: string;
 }
 
+export type PopupCleanupStatus =
+  | 'NOT_DETECTED'
+  | 'DETECTED'
+  | 'REMOVAL_ATTEMPTED'
+  | 'REMOVED'
+  | 'RESTORED'
+  | 'RESTORATION_FAILED'
+  | 'UNSUPPORTED'
+  | 'ERROR';
+
 export interface PopupCleanupResult {
   readonly ok: boolean;
-  readonly status: 'REMOVED' | 'RESTORED' | 'UNSUPPORTED' | 'ERROR';
+  readonly status: PopupCleanupStatus;
   readonly message: string;
   readonly recipe?: PopupCleanupRecipe;
 }

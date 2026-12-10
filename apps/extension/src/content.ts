@@ -10,8 +10,9 @@ import {
 import type { RuleSource } from '@clearbrowse/shared';
 import {
   applyPopupRecipe,
+  clearPostRejectionOverlays,
   clearSelectedPopup,
-  findPopupCandidates,
+  detectPopupStatus,
   reappliedActivePopupCleanup,
   restorePopupCleanup,
 } from './page-popup-cleanup.js';
@@ -165,6 +166,9 @@ async function runConsentCheck(): Promise<void> {
   window.setTimeout(async () => {
     const result = verifyConsentRejection(document, candidate);
     await recordConsentStatus(result.status);
+    if (result.status === 'REJECTED') {
+      clearPostRejectionOverlays(document);
+    }
   }, 1200);
 }
 
@@ -238,7 +242,8 @@ function getRuntime(): BrowserRuntime['runtime'] {
 getRuntime().onMessage?.addListener((message, _sender, sendResponse) => {
   if (typeof message !== 'object' || message === null || !('type' in message)) return false;
   if (message.type === 'list-popup-candidates') {
-    sendResponse({ ok: true, candidates: findPopupCandidates() });
+    const detected = detectPopupStatus();
+    sendResponse({ ok: true, status: detected.status, candidates: detected.candidates });
     return false;
   }
   if (message.type === 'clear-popup' && 'candidateId' in message) {

@@ -317,6 +317,24 @@ describe('extension rule application and controls', () => {
     expect((await readProtectionStatus(api, store)).state).toBe('unavailable');
   });
 
+  it('treats browser-populated default DNR condition fields as matching saved rules', async () => {
+    const api = new MemoryDnr();
+    const store = new MemoryStore();
+    await applyNetworkRules(api, store, parse('||ads.example^'));
+    api.rules = api.rules.map((rule) => ({
+      ...rule,
+      condition: {
+        ...rule.condition,
+        isUrlFilterCaseSensitive: false,
+        excludedResourceTypes: [],
+        regexFilter: null,
+        excludedInitiatorDomains: null,
+        tabIds: null,
+      } as unknown as typeof rule.condition,
+    }));
+    expect((await readProtectionStatus(api, store)).state).toBe('active');
+  });
+
   it('rejects corrupted or history-bearing extension storage state', () => {
     expect(
       validateExtensionLocalState({

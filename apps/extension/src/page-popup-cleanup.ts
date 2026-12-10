@@ -84,6 +84,17 @@ function candidateLabel(element: Element): string {
   return normalized ? normalized.slice(0, 96) : `${element.tagName.toLowerCase()} popup`;
 }
 
+function isAccessGate(element: Element): boolean {
+  const text = (element.getAttribute('aria-label') ?? element.textContent ?? '')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .toLowerCase();
+  if (!text) return false;
+  return /\b(?:reject\s*(?:&|and)\s*pay|pay\s*to\s*reject|subscribe\s+to\s+(?:read|continue)|sign\s+in\s+to\s+continue|log\s+in\s+to\s+continue|paywall)\b/iu.test(
+    text,
+  );
+}
+
 export function findPopupCandidates(root: ParentNode = document): readonly PopupCandidate[] {
   candidates.clear();
   const elements = root.querySelectorAll('[role="dialog"], [aria-modal="true"], dialog[open]');
@@ -100,6 +111,17 @@ export function findPopupCandidates(root: ParentNode = document): readonly Popup
     });
   }
   return result;
+}
+
+export function detectPopupStatus(root: ParentNode = document): {
+  readonly status: 'NOT_DETECTED' | 'DETECTED';
+  readonly candidates: readonly PopupCandidate[];
+} {
+  const detected = findPopupCandidates(root);
+  return {
+    status: detected.length > 0 ? 'DETECTED' : 'NOT_DETECTED',
+    candidates: detected,
+  };
 }
 
 function cssDeclaration(element: Element, property: string): string {
@@ -191,6 +213,37 @@ function releasePage(recipe: PopupCleanupRecipe): void {
   if (html.hasAttribute('inert') && recipe.release.htmlAriaHidden) html.removeAttribute('inert');
 }
 
+function verifyPageRestored(recipe: PopupCleanupRecipe): boolean {
+  const body = document.body;
+  const html = document.documentElement;
+  if (recipe.release.bodyPosition && cssDeclaration(body, 'position') === 'fixed') return false;
+  if (
+    recipe.release.bodyOverflow &&
+    ['hidden', 'clip'].includes(cssDeclaration(body, 'overflow'))
+  ) {
+    return false;
+  }
+  if (
+    recipe.release.htmlOverflow &&
+    ['hidden', 'clip'].includes(cssDeclaration(html, 'overflow'))
+  ) {
+    return false;
+  }
+  if (
+    recipe.release.bodyAriaHidden &&
+    (body.getAttribute('aria-hidden') === 'true' || body.hasAttribute('inert'))
+  ) {
+    return false;
+  }
+  if (
+    recipe.release.htmlAriaHidden &&
+    (html.getAttribute('aria-hidden') === 'true' || html.hasAttribute('inert'))
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function applyPopupRecipe(recipeInput: unknown, remember = true): PopupCleanupResult {
   const recipe = validatePopupCleanupRecipe(recipeInput);
   if (!recipe || recipe.domain !== location.hostname.toLowerCase()) {
@@ -201,12 +254,22 @@ export function applyPopupRecipe(recipeInput: unknown, remember = true): PopupCl
   if (matched.length === 0 && runtimeSnapshots.length === 0) {
     return {
       ok: false,
-      status: 'UNSUPPORTED',
-      message: 'The selected popup is no longer present.',
+      status: 'NOT_DETECTED',
+      message: 'No matching popup is currently present.',
     };
   }
-  for (const element of matched) element.remove();
+  for (const element of matched) {
+    element.remove();
+  }
   releasePage(recipe);
+  if (!verifyPageRestored(recipe)) {
+    return {
+      ok: false,
+      status: 'RESTORATION_FAILED',
+      message: 'Popup was removed, but page scrolling or interaction could not be restored.',
+      recipe,
+    };
+  }
   return {
     ok: true,
     status: 'REMOVED',
@@ -225,6 +288,16 @@ export function clearSelectedPopup(candidateId: string): PopupCleanupResult {
     return { ok: false, status: 'ERROR', message: 'The popup cannot be safely identified.' };
   }
   return applyPopupRecipe(recipe);
+}
+
+export function clearPostRejectionOverlays(root: ParentNode = document): PopupCleanupResult | null {
+  const remaining = findPopupCandidates(root);
+  for (const candidate of remaining) {
+    const element = candidates.get(candidate.id);
+    if (!element || isAccessGate(element)) continue;
+    return clearSelectedPopup(candidate.id);
+  }
+  return null;
 }
 
 function restoreAttribute(element: Element, name: string, value: string | null): void {
