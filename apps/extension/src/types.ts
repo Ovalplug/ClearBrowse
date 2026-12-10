@@ -44,6 +44,7 @@ export interface ExtensionLocalState {
   readonly schemaVersion: 1;
   readonly enabled: boolean;
   readonly networkStatus: 'active' | 'partial' | 'no-rules';
+  readonly autoCloseBlockedTabs: boolean;
   readonly siteAllowlist: readonly string[];
   readonly cosmeticDisabledDomains: readonly string[];
   readonly cookieConsentEnabled: boolean;
@@ -109,5 +110,6 @@ export interface ProtectionStatus {
   readonly cosmeticDisabledDomains: readonly string[];
   readonly cookieConsentEnabled: boolean;
   readonly cookieConsentStatus: CookieConsentStatus;
+  readonly autoCloseBlockedTabs: boolean;
   readonly errorCode?: string;
 }

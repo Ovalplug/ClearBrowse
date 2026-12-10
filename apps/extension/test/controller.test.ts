@@ -5,6 +5,7 @@ import {
   applyNetworkRules,
   recordCookieConsentStatus,
   readProtectionStatus,
+  setAutoCloseBlockedTabs,
   setCookieConsentEnabled,
   setPopupCleanupRecipe,
   setProtectionEnabled,
@@ -57,6 +58,7 @@ class MemoryStore implements ExtensionStateStore {
     schemaVersion: 1,
     enabled: true,
     networkStatus: 'no-rules',
+    autoCloseBlockedTabs: false,
     siteAllowlist: [],
     cosmeticDisabledDomains: [],
     cookieConsentEnabled: true,
@@ -184,6 +186,14 @@ describe('extension rule application and controls', () => {
     expect(store.state.cookieConsentEnabled).toBe(false);
     expect((await setCookieConsentEnabled(store, true)).state).toBe('applied');
     expect(store.state.cookieConsentEnabled).toBe(true);
+  });
+
+  it('toggles blocked-tab auto-close independently of network rules', async () => {
+    const store = new MemoryStore();
+    expect((await setAutoCloseBlockedTabs(store, true)).state).toBe('applied');
+    expect(store.state.autoCloseBlockedTabs).toBe(true);
+    expect((await setAutoCloseBlockedTabs(store, false)).state).toBe('applied');
+    expect(store.state.autoCloseBlockedTabs).toBe(false);
   });
 
   it('records consent outcomes without replacing network settings', async () => {

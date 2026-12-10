@@ -2,6 +2,7 @@ import {
   applyNetworkRules,
   recordCookieConsentStatus,
   readProtectionStatus,
+  setAutoCloseBlockedTabs,
   setCookieConsentEnabled,
   setProtectionEnabled,
   setPopupCleanupRecipe,
@@ -13,6 +14,7 @@ import { createExtensionStateStore, MAX_LOCAL_RULE_TEXT_CHARACTERS } from './sta
 import { parseRuleList } from '@clearbrowse/rules';
 import type { RuleSource } from '@clearbrowse/shared';
 import type { CookieConsentStatus } from '@clearbrowse/cookies';
+import { shouldAutoCloseTab } from './auto-close.js';
 
 interface StatusMessage {
   readonly type: 'status';
@@ -46,6 +48,11 @@ interface SetCosmeticDisabledMessage {
 
 interface SetCookieConsentMessage {
   readonly type: 'set-cookie-consent';
+  readonly enabled: boolean;
+}
+
+interface SetAutoCloseMessage {
+  readonly type: 'set-auto-close';
   readonly enabled: boolean;
 }
 
@@ -87,6 +94,7 @@ function isMessage(
   | SetSiteAllowlistMessage
   | SetCosmeticDisabledMessage
   | SetCookieConsentMessage
+  | SetAutoCloseMessage
   | RecordCookieConsentStatusMessage
   | SetPopupCleanupRecipeMessage
   | PopupCleanupRecipesMessage {
@@ -113,6 +121,7 @@ function isMessage(
         typeof value.domain === 'string' &&
         typeof value.disabled === 'boolean') ||
       (value.type === 'set-cookie-consent' && typeof value.enabled === 'boolean') ||
+      (value.type === 'set-auto-close' && typeof value.enabled === 'boolean') ||
       (value.type === 'record-cookie-consent-status' &&
         typeof value.status === 'string' &&
         cookieConsentStatuses.includes(value.status)) ||
@@ -125,6 +134,40 @@ function isMessage(
 const extension = getWebExtensionApi();
 const api = extension.namespace.declarativeNetRequest;
 const store = createExtensionStateStore(extension.namespace.storage.local);
+
+async function closeBlockedTabs(): Promise<void> {
+  const loaded = await store.load();
+  if (!loaded.ok || !loaded.state.enabled || !loaded.state.autoCloseBlockedTabs) return;
+  const tabs = await extension.namespace.tabs.query({});
+  await Promise.all(
+    tabs
+      .filter(
+        (tab): tab is { readonly id: number; readonly url: string } =>
+          tab.id !== undefined &&
+          typeof tab.url === 'string' &&
+          shouldAutoCloseTab(loaded.state.ruleText, tab.url),
+      )
+      .map((tab) => extension.namespace.tabs.remove(tab.id)),
+  );
+}
+
+extension.namespace.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (typeof changeInfo.url !== 'string') return;
+  void store
+    .load()
+    .then(async (loaded) => {
+      if (
+        !loaded.ok ||
+        !loaded.state.enabled ||
+        !loaded.state.autoCloseBlockedTabs ||
+        !shouldAutoCloseTab(loaded.state.ruleText, changeInfo.url as string)
+      ) {
+        return;
+      }
+      await extension.namespace.tabs.remove(tabId);
+    })
+    .catch(() => console.error('ClearBrowse could not auto-close a blocked tab.'));
+});
 
 let operationQueue: Promise<unknown> = Promise.resolve();
 
@@ -159,66 +202,78 @@ extension.namespace.runtime.onMessage.addListener((message, _sender, sendRespons
                   status: await readProtectionStatus(api, store),
                 }),
               )
-            : message.type === 'set-cookie-consent'
-              ? setCookieConsentEnabled(store, message.enabled).then(async (result) => ({
-                  ok: true,
-                  result,
-                  status: await readProtectionStatus(api, store),
-                }))
-              : message.type === 'record-cookie-consent-status'
-                ? recordCookieConsentStatus(store, message.status)
-                : message.type === 'popup-cleanup-recipes'
-                  ? store
-                      .load()
-                      .then((loaded) =>
-                        loaded.ok
-                          ? { ok: true, recipes: loaded.state.popupCleanupRecipes }
-                          : { ok: false, errorCode: loaded.code },
-                      )
-                  : message.type === 'set-popup-cleanup-recipe'
-                    ? setPopupCleanupRecipe(store, message.recipe, message.enabled).then(
-                        (result) => ({
-                          ok: true,
-                          result,
-                        }),
-                      )
-                    : message.type === 'set-site-allowlist'
-                      ? updateSiteAllowlist(api, store, message.domain, message.allowed).then(
-                          async (result) => ({
+            : message.type === 'set-auto-close'
+              ? setAutoCloseBlockedTabs(store, message.enabled).then(async (result) => {
+                  if (message.enabled && result.state === 'applied') await closeBlockedTabs();
+                  return {
+                    ok: true,
+                    result,
+                    status: await readProtectionStatus(api, store),
+                  };
+                })
+              : message.type === 'set-cookie-consent'
+                ? setCookieConsentEnabled(store, message.enabled).then(async (result) => ({
+                    ok: true,
+                    result,
+                    status: await readProtectionStatus(api, store),
+                  }))
+                : message.type === 'record-cookie-consent-status'
+                  ? recordCookieConsentStatus(store, message.status)
+                  : message.type === 'popup-cleanup-recipes'
+                    ? store
+                        .load()
+                        .then((loaded) =>
+                          loaded.ok
+                            ? { ok: true, recipes: loaded.state.popupCleanupRecipes }
+                            : { ok: false, errorCode: loaded.code },
+                        )
+                    : message.type === 'set-popup-cleanup-recipe'
+                      ? setPopupCleanupRecipe(store, message.recipe, message.enabled).then(
+                          (result) => ({
                             ok: true,
                             result,
-                            status: await readProtectionStatus(api, store),
                           }),
                         )
-                      : (() => {
-                          if (message.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS) {
-                            return Promise.resolve({
-                              ok: false,
-                              errorCode: 'RULE_TEXT_LIMIT_EXCEEDED',
+                      : message.type === 'set-site-allowlist'
+                        ? updateSiteAllowlist(api, store, message.domain, message.allowed).then(
+                            async (result) => ({
+                              ok: true,
+                              result,
+                              status: await readProtectionStatus(api, store),
+                            }),
+                          )
+                        : (() => {
+                            if (message.ruleText.length > MAX_LOCAL_RULE_TEXT_CHARACTERS) {
+                              return Promise.resolve({
+                                ok: false,
+                                errorCode: 'RULE_TEXT_LIMIT_EXCEEDED',
+                              });
+                            }
+                            const parsed = parseRuleList(message.ruleText, {
+                              source: localRuleSource,
+                              limits: {
+                                maxListCharacters: MAX_LOCAL_RULE_TEXT_CHARACTERS,
+                                maxRules: 5000,
+                              },
                             });
-                          }
-                          const parsed = parseRuleList(message.ruleText, {
-                            source: localRuleSource,
-                            limits: {
-                              maxListCharacters: MAX_LOCAL_RULE_TEXT_CHARACTERS,
-                              maxRules: 5000,
-                            },
-                          });
-                          if (parsed.diagnostics.length > 0) {
-                            return Promise.resolve({
-                              ok: false,
-                              errorCode: 'RULE_LIST_INVALID',
-                              diagnostics: parsed.diagnostics,
+                            if (parsed.diagnostics.length > 0) {
+                              return Promise.resolve({
+                                ok: false,
+                                errorCode: 'RULE_LIST_INVALID',
+                                diagnostics: parsed.diagnostics,
+                              });
+                            }
+                            return applyNetworkRules(api, store, parsed.rules, {
+                              ruleText: message.ruleText,
+                            }).then(async (result) => {
+                              if (result.state !== 'failed') await closeBlockedTabs();
+                              return {
+                                ok: true,
+                                result,
+                                status: await readProtectionStatus(api, store),
+                              };
                             });
-                          }
-                          return applyNetworkRules(api, store, parsed.rules, {
-                            ruleText: message.ruleText,
-                          }).then(async (result) => ({
-                            ok: true,
-                            result,
-                            status: await readProtectionStatus(api, store),
-                          }));
-                        })();
+                          })();
 
   const response = operationQueue.then(operation, operation);
   operationQueue = response.then(

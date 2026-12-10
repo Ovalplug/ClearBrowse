@@ -213,6 +213,7 @@ export async function setProtectionEnabled(
           schemaVersion: 1,
           enabled: false,
           networkStatus: 'no-rules',
+          autoCloseBlockedTabs: false,
           siteAllowlist: [],
           cosmeticDisabledDomains: [],
           cookieConsentEnabled: false,
@@ -426,6 +427,36 @@ export async function setCookieConsentEnabled(
   };
 }
 
+export async function setAutoCloseBlockedTabs(
+  store: ExtensionStateStore,
+  enabled: boolean,
+): Promise<ApplyRulesResult> {
+  const loaded = await loadCurrentState(store);
+  if (!loaded.ok) {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: loaded.code,
+    };
+  }
+  try {
+    await store.save({ ...loaded.state, autoCloseBlockedTabs: enabled });
+  } catch {
+    return {
+      state: 'failed',
+      appliedRuleCount: 0,
+      diagnostics: [],
+      errorCode: 'LOCAL_STATE_SAVE_FAILED',
+    };
+  }
+  return {
+    state: 'applied',
+    appliedRuleCount: loaded.state.dynamicRules.length,
+    diagnostics: [],
+  };
+}
+
 export async function recordCookieConsentStatus(
   store: ExtensionStateStore,
   status: CookieConsentStatus,
@@ -535,6 +566,7 @@ export async function readProtectionStatus(
       cosmeticDisabledDomains: [],
       cookieConsentEnabled: false,
       cookieConsentStatus: 'NOT_DETECTED',
+      autoCloseBlockedTabs: false,
       errorCode: loaded.code,
     };
   }
@@ -551,6 +583,7 @@ export async function readProtectionStatus(
       cosmeticDisabledDomains: loaded.state.cosmeticDisabledDomains,
       cookieConsentEnabled: loaded.state.cookieConsentEnabled,
       cookieConsentStatus: loaded.state.cookieConsentStatus,
+      autoCloseBlockedTabs: loaded.state.autoCloseBlockedTabs,
       errorCode: 'READ_DYNAMIC_RULES_FAILED',
     };
   }
@@ -578,5 +611,6 @@ export async function readProtectionStatus(
     cosmeticDisabledDomains: loaded.state.cosmeticDisabledDomains,
     cookieConsentEnabled: loaded.state.cookieConsentEnabled,
     cookieConsentStatus: loaded.state.cookieConsentStatus,
+    autoCloseBlockedTabs: loaded.state.autoCloseBlockedTabs,
   };
 }

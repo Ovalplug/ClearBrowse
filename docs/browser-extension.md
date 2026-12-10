@@ -15,6 +15,9 @@ The Phase 5 extension implements local network-rule filtering through Manifest V
   third-party sites. Generated rules are added to the editor and must be validated and applied.
 - The Current site section can immediately block all requests to the active HTTP(S) domain. The
   action appends `||domain^` to the saved rule list, validates it, and applies it atomically.
+- Blocked-tab auto-close is opt-in. When enabled, HTTP(S) tabs are closed if their hostname or a
+  parent hostname has an explicit all-request block such as `||example.com^`. Exact allow rules
+  suppress auto-close, and tab URLs are never stored.
 - The advanced rule editor accepts the documented ABP-style syntax. Allow rules written there apply
   to matching destination requests regardless of their initiator.
 - Use the emergency-disable control to remove this extension's dynamic rules. Re-enabling restores
@@ -25,8 +28,9 @@ The Phase 5 extension implements local network-rule filtering through Manifest V
   filtering. There are no built-in rule lists; checked-in list templates are empty and disabled.
 - Rule input is bounded to 256 KiB and 5,000 parsed rules. The compiler uses a conservative
   5,000-rule dynamic-rule cap; actual browser quotas may be lower.
-- The extension declares `declarativeNetRequest` and `storage` permissions and does not request
-  tabs access. Its HTTP/HTTPS content script receives page DOM access on every matched site for
+- The extension declares `activeTab`, `declarativeNetRequest`, `storage`, and `tabs`. The `tabs`
+  permission supports opt-in blocked-tab auto-close; observed URLs are used transiently and never
+  stored. Its HTTP/HTTPS content script receives page DOM access on every matched site for
   cosmetic filtering and consent handling. It does not store browsing history or visited URLs, but
   installation warnings reflect this broad DOM access.
 
@@ -83,9 +87,11 @@ For each target browser, load the corresponding build directory and verify:
    links within the same site remain available while links to a third-party site are blocked.
 6. Navigate to a test site and use **Block all requests to this domain**. Verify future navigation
    to that domain is blocked.
-7. Submit malformed or unsupported input and confirm the previous working rules remain installed.
-8. Disable and re-enable protection; inspect status and confirm the installed rule count changes.
-9. Start with no rules and confirm the popup does not claim filtering is active.
+7. Enable blocked-tab auto-close, then navigate to an explicitly blocked domain. Verify the tab
+   closes; disable auto-close and verify future blocked navigation leaves the tab open.
+8. Submit malformed or unsupported input and confirm the previous working rules remain installed.
+9. Disable and re-enable protection; inspect status and confirm the installed rule count changes.
+10. Start with no rules and confirm the popup does not claim filtering is active.
 
 Do not advertise browser support until these checks pass on the documented browser versions.
 

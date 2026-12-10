@@ -259,6 +259,13 @@ async function runTarget(target, serverPort) {
     }
 
     await page.bringToFront();
+    response = await sendExtensionMessage(controlPage, {
+      type: 'set-auto-close',
+      enabled: true,
+    });
+    if (!response?.ok || response.status?.autoCloseBlockedTabs !== true) {
+      throw new Error(`${target.name}: blocked-tab auto-close could not be enabled`);
+    }
     await controlPage.locator('#current-domain').evaluate((element) => {
       element.textContent = 'blocked.test';
     });
@@ -276,7 +283,10 @@ async function runTarget(target, serverPort) {
     ) {
       throw new Error(`${target.name}: current-site block did not replace the domain exception`);
     }
-    await page.close();
+    await page.waitForEvent('close').catch(() => undefined);
+    if (!page.isClosed()) {
+      throw new Error(`${target.name}: blocked current tab was not auto-closed`);
+    }
     const blockedAgain = await context.newPage();
     try {
       await blockedAgain.goto(`http://blocked.test:${serverPort}/`, {

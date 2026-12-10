@@ -16,10 +16,20 @@ export interface WebExtensionNamespace {
   readonly storage: { readonly local: BrowserLocalStorageArea };
   readonly tabs: {
     query(query: {
-      readonly active: boolean;
-      readonly currentWindow: boolean;
+      readonly active?: boolean;
+      readonly currentWindow?: boolean;
     }): Promise<readonly { readonly id?: number; readonly url?: string }[]>;
+    remove(tabId: number): Promise<void>;
     sendMessage(tabId: number, message: unknown): Promise<unknown>;
+    readonly onUpdated: {
+      addListener(
+        listener: (
+          tabId: number,
+          changeInfo: { readonly url?: string },
+          tab: { readonly id?: number; readonly url?: string },
+        ) => void,
+      ): void;
+    };
   };
   readonly runtime: {
     readonly onMessage: RuntimeMessageEvent;

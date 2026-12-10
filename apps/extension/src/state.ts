@@ -166,6 +166,7 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
       'schemaVersion',
       'enabled',
       'networkStatus',
+      'autoCloseBlockedTabs',
       'siteAllowlist',
       'cosmeticDisabledDomains',
       'cookieConsentEnabled',
@@ -177,6 +178,7 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
     ]) ||
     value.schemaVersion !== 1 ||
     typeof value.enabled !== 'boolean' ||
+    (value.autoCloseBlockedTabs !== undefined && typeof value.autoCloseBlockedTabs !== 'boolean') ||
     (value.networkStatus !== undefined &&
       value.networkStatus !== 'active' &&
       value.networkStatus !== 'partial' &&
@@ -222,6 +224,8 @@ export function validateExtensionLocalState(value: unknown): ExtensionStateLoadR
     state: {
       schemaVersion: 1,
       enabled: value.enabled,
+      autoCloseBlockedTabs:
+        value.autoCloseBlockedTabs === undefined ? false : value.autoCloseBlockedTabs,
       networkStatus:
         value.networkStatus === undefined
           ? hasBlockingRules(dynamicRules)
@@ -268,6 +272,7 @@ export function createExtensionStateStore(area: BrowserLocalStorageArea): Extens
             schemaVersion: 1,
             enabled: true,
             networkStatus: 'no-rules',
+            autoCloseBlockedTabs: false,
             siteAllowlist: [],
             cosmeticDisabledDomains: [],
             cookieConsentEnabled: true,

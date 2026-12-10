@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ClearBrowse",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Local browser network filtering.",
   "minimum_chrome_version": "120",
   "icons": {
@@ -10,7 +10,7 @@
     "48": "icons/spy-48.png",
     "128": "icons/spy-128.png"
   },
-  "permissions": ["activeTab", "declarativeNetRequest", "storage"],
+  "permissions": ["activeTab", "declarativeNetRequest", "storage", "tabs"],
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],

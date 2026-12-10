@@ -39,6 +39,7 @@ function parseStatusResponse(value: unknown): StatusResponse | null {
     !status.cosmeticDisabledDomains.every((domain) => typeof domain === 'string') ||
     typeof status.cookieConsentEnabled !== 'boolean' ||
     typeof status.cookieConsentStatus !== 'string' ||
+    typeof status.autoCloseBlockedTabs !== 'boolean' ||
     (status.errorCode !== undefined && typeof status.errorCode !== 'string')
   ) {
     return null;
@@ -54,6 +55,7 @@ function parseStatusResponse(value: unknown): StatusResponse | null {
       cosmeticDisabledDomains: status.cosmeticDisabledDomains,
       cookieConsentEnabled: status.cookieConsentEnabled,
       cookieConsentStatus: status.cookieConsentStatus as ProtectionStatus['cookieConsentStatus'],
+      autoCloseBlockedTabs: status.autoCloseBlockedTabs,
       ...(typeof status.errorCode === 'string' ? { errorCode: status.errorCode } : {}),
     },
   };
@@ -130,6 +132,13 @@ function renderStatus(status: ProtectionStatus): void {
       ? 'Disable cookie rejection'
       : 'Enable cookie rejection';
     cookieButton.dataset.enabled = String(status.cookieConsentEnabled);
+  }
+  const autoCloseButton = document.querySelector<HTMLButtonElement>('#toggle-auto-close');
+  if (autoCloseButton) {
+    autoCloseButton.textContent = status.autoCloseBlockedTabs
+      ? 'Stop auto-closing blocked tabs'
+      : 'Auto-close blocked tabs';
+    autoCloseButton.dataset.enabled = String(status.autoCloseBlockedTabs);
   }
   renderAllowlist(status.siteAllowlist);
 }
@@ -523,6 +532,30 @@ toggle?.addEventListener('click', async () => {
     setText(document.querySelector('#status'), 'The protection change failed.');
   } finally {
     await loadStatus();
+  }
+});
+
+const autoCloseToggle = document.querySelector<HTMLButtonElement>('#toggle-auto-close');
+autoCloseToggle?.addEventListener('click', async () => {
+  autoCloseToggle.disabled = true;
+  try {
+    const enabled = autoCloseToggle.dataset.enabled !== 'true';
+    const response = parseStatusResponse(await send({ type: 'set-auto-close', enabled }));
+    if (!response) {
+      setText(document.querySelector('#block-current-site-result'), 'Auto-close update failed.');
+      return;
+    }
+    renderStatus(response.status);
+    setText(
+      document.querySelector('#block-current-site-result'),
+      enabled
+        ? 'Tabs that navigate to explicitly blocked domains will close automatically.'
+        : 'Blocked tabs will remain open.',
+    );
+  } catch {
+    setText(document.querySelector('#block-current-site-result'), 'Auto-close update failed.');
+  } finally {
+    autoCloseToggle.disabled = false;
   }
 });
 
