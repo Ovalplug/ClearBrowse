@@ -13,6 +13,7 @@ if (target !== 'chromium' && target !== 'firefox') {
 
 const outputDirectory = resolve(extensionDirectory, 'dist', target);
 const runtimeDirectory = resolve(extensionDirectory, 'dist', 'runtime', target);
+const iconsDirectory = resolve(extensionDirectory, 'icons');
 const manifestName = target === 'firefox' ? 'manifest.firefox.json' : 'manifest.json';
 const packageJson = JSON.parse(await readFile(resolve(extensionDirectory, 'package.json'), 'utf8'));
 const manifestPath = resolve(extensionDirectory, manifestName);
@@ -32,6 +33,7 @@ await build({
 
 await mkdir(resolve(outputDirectory, 'src'), { recursive: true });
 await cp(runtimeDirectory, resolve(outputDirectory, 'src'), { recursive: true });
+await cp(iconsDirectory, resolve(outputDirectory, 'icons'), { recursive: true });
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 manifest.version = packageJson.version;
 await Promise.all([

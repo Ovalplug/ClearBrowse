@@ -1,9 +1,15 @@
 {
   "manifest_version": 3,
   "name": "ClearBrowse",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local browser network filtering.",
   "minimum_chrome_version": "120",
+  "icons": {
+    "16": "icons/spy-16.png",
+    "32": "icons/spy-32.png",
+    "48": "icons/spy-48.png",
+    "128": "icons/spy-128.png"
+  },
   "permissions": ["activeTab", "declarativeNetRequest", "storage"],
   "content_scripts": [
     {
@@ -18,6 +24,10 @@
   },
   "action": {
     "default_title": "ClearBrowse",
+    "default_icon": {
+      "16": "icons/spy-16.png",
+      "32": "icons/spy-32.png"
+    },
     "default_popup": "popup.html"
   }
 }
