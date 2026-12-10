@@ -61,8 +61,20 @@ function parseStatusResponse(value: unknown): StatusResponse | null {
   };
 }
 
+type ResultTone = 'info' | 'success' | 'error';
+
 function setText(element: HTMLElement | null, text: string): void {
   if (element) element.textContent = text;
+}
+
+function setResult(element: HTMLElement | null, text: string, tone: ResultTone = 'info'): void {
+  if (!element) return;
+  element.textContent = text;
+  if (text) {
+    element.dataset.tone = tone;
+  } else {
+    delete element.dataset.tone;
+  }
 }
 
 function operationResult(value: unknown): Record<string, unknown> | null {
@@ -107,6 +119,108 @@ function statusIndicator(status: ProtectionStatus): string {
   return 'Attention';
 }
 
+type StatusNoticeAction = 'reapply' | 'clear-rules' | 'retry' | 'reset-state' | 'open-rules';
+
+function openAdvancedRules(): void {
+  const advancedRules = document.querySelector<HTMLDetailsElement>('#advanced-rules');
+  if (!advancedRules) return;
+  for (const other of document.querySelectorAll<HTMLDetailsElement>('details.accordion')) {
+    other.open = other === advancedRules;
+  }
+  advancedRules.scrollIntoView({ block: 'nearest' });
+}
+
+function setNoticeAction(
+  button: HTMLButtonElement | null,
+  label: string | null,
+  action: StatusNoticeAction | null,
+): void {
+  if (!button) return;
+  if (!label || !action) {
+    button.hidden = true;
+    button.textContent = '';
+    delete button.dataset.action;
+    return;
+  }
+  button.hidden = false;
+  button.disabled = false;
+  button.textContent = label;
+  button.dataset.action = action;
+}
+
+function renderStatusNotice(status: ProtectionStatus | null, fallbackMessage?: string): void {
+  const notice = document.querySelector<HTMLElement>('#status-notice');
+  const text = document.querySelector<HTMLElement>('#status-notice-text');
+  const primary = document.querySelector<HTMLButtonElement>('#status-action-primary');
+  const secondary = document.querySelector<HTMLButtonElement>('#status-action-secondary');
+  if (!notice || !text) return;
+
+  if (!status) {
+    notice.hidden = false;
+    notice.dataset.tone = 'error';
+    text.textContent = fallbackMessage ?? 'Could not reach the extension background service.';
+    setNoticeAction(primary, 'Retry', 'retry');
+    setNoticeAction(secondary, null, null);
+    return;
+  }
+
+  switch (status.state) {
+    case 'unavailable': {
+      notice.hidden = false;
+      notice.dataset.tone = 'error';
+      text.textContent =
+        status.configuredRuleCount > 0 && status.appliedRuleCount === 0
+          ? `Saved rules (${status.configuredRuleCount}) are not currently installed in the browser.`
+          : `Active browser rules (${status.appliedRuleCount}) do not match saved rules (${status.configuredRuleCount}).`;
+      setNoticeAction(primary, 'Re-apply saved rules', 'reapply');
+      setNoticeAction(secondary, 'Open rules', 'open-rules');
+      return;
+    }
+    case 'failed': {
+      notice.hidden = false;
+      notice.dataset.tone = 'error';
+      const detailByCode: Record<string, string> = {
+        STORAGE_READ_FAILED: 'Local extension storage could not be read.',
+        INVALID_LOCAL_STATE: 'Saved local extension state is invalid or corrupted.',
+        READ_DYNAMIC_RULES_FAILED: 'Browser declarativeNetRequest rules could not be read.',
+      };
+      const base =
+        (status.errorCode ? detailByCode[status.errorCode] : undefined) ??
+        'Protection status could not be verified.';
+      text.textContent = status.errorCode ? `${base} (${status.errorCode})` : base;
+      setNoticeAction(primary, 'Retry', 'retry');
+      setNoticeAction(
+        secondary,
+        status.errorCode === 'INVALID_LOCAL_STATE' ? 'Reset local state' : 'Open rules',
+        status.errorCode === 'INVALID_LOCAL_STATE' ? 'reset-state' : 'open-rules',
+      );
+      return;
+    }
+    case 'rules-still-active': {
+      notice.hidden = false;
+      notice.dataset.tone = 'warning';
+      text.textContent = `Protection is paused, but ${status.appliedRuleCount} browser ${status.appliedRuleCount === 1 ? 'rule remains' : 'rules remain'} active.`;
+      setNoticeAction(primary, 'Clear active rules', 'clear-rules');
+      setNoticeAction(secondary, null, null);
+      return;
+    }
+    case 'partial': {
+      notice.hidden = false;
+      notice.dataset.tone = 'warning';
+      text.textContent = `Only ${status.appliedRuleCount} of ${status.configuredRuleCount} saved rules could be applied.`;
+      setNoticeAction(primary, 'Open rules', 'open-rules');
+      setNoticeAction(secondary, null, null);
+      return;
+    }
+    default: {
+      notice.hidden = true;
+      text.textContent = '';
+      setNoticeAction(primary, null, null);
+      setNoticeAction(secondary, null, null);
+    }
+  }
+}
+
 function renderStatus(status: ProtectionStatus): void {
   const statusCard = document.querySelector<HTMLElement>('#status-card');
   if (statusCard) statusCard.dataset.state = status.state;
@@ -116,29 +230,37 @@ function renderStatus(status: ProtectionStatus): void {
     `${status.configuredRuleCount} configured · ${status.appliedRuleCount} applied · Cookie consent ${status.cookieConsentEnabled ? status.cookieConsentStatus.toLowerCase().replaceAll('_', ' ') : 'disabled'}`,
   );
   setText(document.querySelector('#status-indicator-label'), statusIndicator(status));
+  renderStatusNotice(status);
   const button = document.querySelector<HTMLButtonElement>('#toggle');
-  if (!button) return;
-  const shouldOfferDisable = status.enabled === true || status.enabled === null;
-  const actionLabel = shouldOfferDisable ? 'Pause protection' : 'Resume saved protection';
-  button.ariaLabel = actionLabel;
-  button.title = actionLabel;
-  button.disabled =
-    !shouldOfferDisable &&
-    (status.configuredRuleCount === 0 || status.state === 'inactive-no-rules');
-  button.dataset.enabled = String(shouldOfferDisable);
+  if (button) {
+    const shouldOfferDisable = status.enabled === true || status.enabled === null;
+    const actionLabel = shouldOfferDisable ? 'Pause protection' : 'Resume saved protection';
+    button.ariaLabel = actionLabel;
+    button.title = actionLabel;
+    button.setAttribute('aria-pressed', String(shouldOfferDisable));
+    button.disabled =
+      !shouldOfferDisable &&
+      (status.configuredRuleCount === 0 || status.state === 'inactive-no-rules');
+    button.dataset.enabled = String(shouldOfferDisable);
+    setText(document.querySelector('#toggle-label'), shouldOfferDisable ? 'On' : 'Paused');
+  }
   const cookieButton = document.querySelector<HTMLButtonElement>('#toggle-cookie-consent');
   if (cookieButton) {
-    cookieButton.textContent = status.cookieConsentEnabled
-      ? 'Disable cookie rejection'
-      : 'Enable cookie rejection';
+    setText(
+      document.querySelector('#toggle-cookie-consent-label'),
+      status.cookieConsentEnabled ? 'Reject non-essential cookies' : 'Cookie rejection paused',
+    );
     cookieButton.dataset.enabled = String(status.cookieConsentEnabled);
+    cookieButton.setAttribute('aria-checked', String(status.cookieConsentEnabled));
   }
   const autoCloseButton = document.querySelector<HTMLButtonElement>('#toggle-auto-close');
   if (autoCloseButton) {
-    autoCloseButton.textContent = status.autoCloseBlockedTabs
-      ? 'Stop auto-closing blocked tabs'
-      : 'Auto-close blocked tabs';
+    setText(
+      document.querySelector('#toggle-auto-close-label'),
+      status.autoCloseBlockedTabs ? 'Auto-close blocked tabs' : 'Auto-close blocked tabs',
+    );
     autoCloseButton.dataset.enabled = String(status.autoCloseBlockedTabs);
+    autoCloseButton.setAttribute('aria-checked', String(status.autoCloseBlockedTabs));
   }
   renderAllowlist(status.siteAllowlist);
 }
@@ -177,15 +299,26 @@ async function loadActiveSite(): Promise<void> {
     tab = null;
   }
   const domainLabel = document.querySelector<HTMLElement>('#current-domain');
+  const siteChip = document.querySelector<HTMLElement>('#site-chip');
+  const blockSiteButton = document.querySelector<HTMLButtonElement>('#block-current-site');
+  const restoreButton = document.querySelector<HTMLButtonElement>('#restore-popup');
   if (!tab) {
     setText(domainLabel, 'Open a web page to use site tools');
+    if (siteChip) siteChip.dataset.active = 'false';
+    if (blockSiteButton) blockSiteButton.disabled = true;
+    if (restoreButton) restoreButton.disabled = true;
+    updateDomainRulePreview();
     return;
   }
   setText(domainLabel, tab.domain);
+  if (siteChip) siteChip.dataset.active = 'true';
+  if (blockSiteButton) blockSiteButton.disabled = false;
+  if (restoreButton) restoreButton.disabled = false;
   for (const id of ['site-domain', 'cosmetic-domain', 'domain-rule-domain']) {
     const input = document.querySelector<HTMLInputElement>(`#${id}`);
     if (input && !input.value) input.value = tab.domain;
   }
+  updateDomainRulePreview();
 }
 
 async function sendToActiveTab(message: unknown): Promise<unknown> {
@@ -287,11 +420,15 @@ document.querySelector('#clear-popup')?.addEventListener('click', async (event) 
     });
     const result = cleanupResult(rawResult);
     if (!result) {
-      setText(document.querySelector('#popup-result'), 'Popup cleanup could not be verified.');
+      setResult(
+        document.querySelector('#popup-result'),
+        'Popup cleanup could not be verified.',
+        'error',
+      );
       return;
     }
     if (!result.ok) {
-      setText(document.querySelector('#popup-result'), result.message as string);
+      setResult(document.querySelector('#popup-result'), result.message as string, 'error');
       return;
     }
     if (always?.checked && isRecord(result.recipe)) {
@@ -303,23 +440,29 @@ document.querySelector('#clear-popup')?.addEventListener('click', async (event) 
         }),
       );
       if (saved?.state === 'failed') {
-        setText(
+        setResult(
           document.querySelector('#popup-result'),
           `Popup cleared once, but the site rule could not be saved (${String(saved.errorCode ?? 'SAVE_FAILED')}).`,
+          'error',
         );
         return;
       }
-      setText(
+      setResult(
         document.querySelector('#popup-result'),
         'Popup cleared. This site rule is saved locally and can be deleted below.',
+        'success',
       );
       await loadSavedPopupRule();
     } else {
-      setText(document.querySelector('#popup-result'), result.message as string);
+      setResult(document.querySelector('#popup-result'), result.message as string, 'success');
     }
     await loadPopupCandidates();
   } catch {
-    setText(document.querySelector('#popup-result'), 'Popup cleanup failed on the active page.');
+    setResult(
+      document.querySelector('#popup-result'),
+      'Popup cleanup failed on the active page.',
+      'error',
+    );
   } finally {
     button.disabled = false;
   }
@@ -331,13 +474,18 @@ document.querySelector('#restore-popup')?.addEventListener('click', async (event
   button.disabled = true;
   try {
     const result = cleanupResult(await sendToActiveTab({ type: 'restore-popup' }));
-    setText(
+    setResult(
       document.querySelector('#popup-result'),
       result ? (result.message as string) : 'The page could not be restored.',
+      result?.ok ? 'success' : 'error',
     );
     await loadPopupCandidates();
   } catch {
-    setText(document.querySelector('#popup-result'), 'The active page could not be restored.');
+    setResult(
+      document.querySelector('#popup-result'),
+      'The active page could not be restored.',
+      'error',
+    );
   } finally {
     button.disabled = false;
   }
@@ -357,7 +505,11 @@ document.querySelector('#delete-popup-rule')?.addEventListener('click', async (e
           )
         : null;
     if (!recipe) {
-      setText(document.querySelector('#popup-result'), 'No saved rule exists for this site.');
+      setResult(
+        document.querySelector('#popup-result'),
+        'No saved rule exists for this site.',
+        'info',
+      );
       return;
     }
     const removed = await send({
@@ -367,16 +519,25 @@ document.querySelector('#delete-popup-rule')?.addEventListener('click', async (e
     });
     const result = operationResult(removed);
     if (result?.state === 'failed') {
-      setText(document.querySelector('#popup-result'), 'The saved site rule could not be deleted.');
+      setResult(
+        document.querySelector('#popup-result'),
+        'The saved site rule could not be deleted.',
+        'error',
+      );
       return;
     }
-    setText(
+    setResult(
       document.querySelector('#popup-result'),
       'Saved popup rule deleted. Existing page changes can be restored above.',
+      'success',
     );
     await loadSavedPopupRule();
   } catch {
-    setText(document.querySelector('#popup-result'), 'The saved site rule could not be deleted.');
+    setResult(
+      document.querySelector('#popup-result'),
+      'The saved site rule could not be deleted.',
+      'error',
+    );
   } finally {
     button.disabled = false;
   }
@@ -395,16 +556,81 @@ document.querySelector('#toggle-cookie-consent')?.addEventListener('click', asyn
   }
 });
 
+async function handleStatusNoticeAction(event: Event): Promise<void> {
+  const button = event.currentTarget;
+  if (!(button instanceof HTMLButtonElement)) return;
+  const action = button.dataset.action as StatusNoticeAction | undefined;
+  if (!action) return;
+
+  if (action === 'open-rules') {
+    openAdvancedRules();
+    return;
+  }
+
+  button.disabled = true;
+  try {
+    if (action === 'retry') {
+      await loadStatus();
+      return;
+    }
+    if (action === 'clear-rules' || action === 'reset-state') {
+      const response = parseStatusResponse(await send({ type: 'set-enabled', enabled: false }));
+      if (response) {
+        renderStatus(response.status);
+        return;
+      }
+      await loadStatus();
+      return;
+    }
+    if (action === 'reapply') {
+      const rulesResponse = await send({ type: 'rules' });
+      const ruleText =
+        isRecord(rulesResponse) &&
+        rulesResponse.ok === true &&
+        typeof rulesResponse.ruleText === 'string'
+          ? rulesResponse.ruleText
+          : (document.querySelector<HTMLTextAreaElement>('#rules')?.value ?? '');
+      const response = parseStatusResponse(await send({ type: 'set-rules', ruleText }));
+      if (response) {
+        renderStatus(response.status);
+        return;
+      }
+      await loadStatus();
+    }
+  } catch {
+    renderStatusNotice(null, 'The recovery action could not reach the extension service.');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+document
+  .querySelector('#status-action-primary')
+  ?.addEventListener('click', (event) => void handleStatusNoticeAction(event));
+document
+  .querySelector('#status-action-secondary')
+  ?.addEventListener('click', (event) => void handleStatusNoticeAction(event));
+
 async function loadStatus(): Promise<void> {
   try {
     const response = parseStatusResponse(await send({ type: 'status' }));
     if (!response) {
+      const statusCard = document.querySelector<HTMLElement>('#status-card');
+      if (statusCard) statusCard.dataset.state = 'failed';
       setText(document.querySelector('#status'), 'Unable to read local protection status.');
+      setText(document.querySelector('#details'), 'Extension returned an unrecognized response.');
+      setText(document.querySelector('#status-indicator-label'), 'Attention');
+      renderStatusNotice(null, 'Extension status response could not be verified.');
       return;
     }
     renderStatus(response.status);
   } catch {
+    const statusCard = document.querySelector<HTMLElement>('#status-card');
+    if (statusCard) statusCard.dataset.state = 'failed';
     setText(document.querySelector('#status'), 'Extension service is unavailable.');
+    setText(document.querySelector('#details'), 'Background service worker did not respond.');
+    setText(document.querySelector('#status-indicator-label'), 'Attention');
+    renderStatusNotice(null, 'Could not connect to the extension background service.');
   }
 }
 
@@ -441,13 +667,13 @@ const blockCurrentSite = document.querySelector<HTMLButtonElement>('#block-curre
 blockCurrentSite?.addEventListener('click', async () => {
   const resultElement = document.querySelector<HTMLElement>('#block-current-site-result');
   blockCurrentSite.disabled = true;
-  setText(resultElement, 'Adding and applying site block…');
+  setResult(resultElement, 'Adding and applying site block…', 'info');
   try {
     const tab = await activeTab();
     const displayedDomain = document.querySelector<HTMLElement>('#current-domain')?.textContent;
     const domain = tab?.domain ?? normalizeDnrDomain(displayedDomain ?? '');
     if (!domain) {
-      setText(resultElement, 'Open a web page before blocking its domain.');
+      setResult(resultElement, 'Open a web page before blocking its domain.', 'error');
       return;
     }
     const rulesResponse = await send({ type: 'rules' });
@@ -456,7 +682,7 @@ blockCurrentSite?.addEventListener('click', async () => {
       rulesResponse.ok !== true ||
       typeof rulesResponse.ruleText !== 'string'
     ) {
-      setText(resultElement, 'Saved rules could not be read.');
+      setResult(resultElement, 'Saved rules could not be read.', 'error');
       return;
     }
     const siteRule = `||${domain}^`;
@@ -482,20 +708,25 @@ blockCurrentSite?.addEventListener('click', async () => {
           : isRecord(response) && typeof response.errorCode === 'string'
             ? response.errorCode
             : 'RULE_UPDATE_FAILED';
-      setText(resultElement, `The domain was not blocked (${errorCode}). Existing rules remain.`);
+      setResult(
+        resultElement,
+        `The domain was not blocked (${errorCode}). Existing rules remain.`,
+        'error',
+      );
       return;
     }
     const textarea = document.querySelector<HTMLTextAreaElement>('#rules');
     if (textarea) textarea.value = ruleText;
     renderStatus(status.status);
-    setText(
+    setResult(
       resultElement,
       ruleExists
         ? `${domain} is already blocked by a saved rule.`
         : `${domain} is now blocked, including future page navigation.`,
+      'success',
     );
   } catch {
-    setText(resultElement, 'The domain could not be blocked. Existing rules remain.');
+    setResult(resultElement, 'The domain could not be blocked. Existing rules remain.', 'error');
   } finally {
     blockCurrentSite.disabled = false;
   }
@@ -542,18 +773,27 @@ autoCloseToggle?.addEventListener('click', async () => {
     const enabled = autoCloseToggle.dataset.enabled !== 'true';
     const response = parseStatusResponse(await send({ type: 'set-auto-close', enabled }));
     if (!response) {
-      setText(document.querySelector('#block-current-site-result'), 'Auto-close update failed.');
+      setResult(
+        document.querySelector('#block-current-site-result'),
+        'Auto-close update failed.',
+        'error',
+      );
       return;
     }
     renderStatus(response.status);
-    setText(
+    setResult(
       document.querySelector('#block-current-site-result'),
       enabled
         ? 'Tabs that navigate to explicitly blocked domains will close automatically.'
         : 'Blocked tabs will remain open.',
+      'success',
     );
   } catch {
-    setText(document.querySelector('#block-current-site-result'), 'Auto-close update failed.');
+    setResult(
+      document.querySelector('#block-current-site-result'),
+      'Auto-close update failed.',
+      'error',
+    );
   } finally {
     autoCloseToggle.disabled = false;
   }
@@ -564,7 +804,7 @@ applyRules?.addEventListener('click', async () => {
   const textarea = document.querySelector<HTMLTextAreaElement>('#rules');
   if (!textarea) return;
   applyRules.disabled = true;
-  setText(document.querySelector('#rules-result'), 'Validating rules…');
+  setResult(document.querySelector('#rules-result'), 'Validating rules…', 'info');
   try {
     const response = await send({ type: 'set-rules', ruleText: textarea.value });
     if (!isRecord(response) || response.ok !== true) {
@@ -583,15 +823,20 @@ applyRules?.addEventListener('click', async () => {
               )
               .map((item) => `Line ${item.sourceLine}: ${item.message}`)
           : [];
-      setText(
+      setResult(
         document.querySelector('#rules-result'),
         `Rules were not applied (${errorCode}).${diagnostics.length ? ` ${diagnostics.join('; ')}` : ''}`,
+        'error',
       );
       return;
     }
     const status = parseStatusResponse(response);
     if (!status) {
-      setText(document.querySelector('#rules-result'), 'The rule update could not be verified.');
+      setResult(
+        document.querySelector('#rules-result'),
+        'The rule update could not be verified.',
+        'error',
+      );
       return;
     }
     renderStatus(status.status);
@@ -603,19 +848,21 @@ applyRules?.addEventListener('click', async () => {
         typeof result.rollbackError === 'string'
           ? ` Settings rollback also failed (${result.rollbackError}); protection state may be inconsistent.`
           : ' The previous rules were retained.';
-      setText(
+      setResult(
         document.querySelector('#rules-result'),
         `Rule update failed (${errorCode}).${rollbackError}`,
+        'error',
       );
       return;
     }
     const diagnostics = result ? operationDiagnostics(result) : [];
-    setText(
+    setResult(
       document.querySelector('#rules-result'),
       `Rule update: ${typeof result?.state === 'string' ? result.state : status.status.state}; ${typeof result?.appliedRuleCount === 'number' ? result.appliedRuleCount : status.status.configuredRuleCount} compiled rules.${diagnostics.length ? ` ${diagnostics.join('; ')}` : ''}`,
+      'success',
     );
   } catch {
-    setText(document.querySelector('#rules-result'), 'The rule update failed.');
+    setResult(document.querySelector('#rules-result'), 'The rule update failed.', 'error');
   } finally {
     applyRules.disabled = false;
   }
@@ -639,28 +886,66 @@ siteAllowButton?.addEventListener('click', async () => {
         result && typeof result.errorCode === 'string'
           ? result.errorCode
           : 'SITE_ALLOWLIST_UPDATE_FAILED';
-      setText(
+      setResult(
         document.querySelector('#site-tools-result'),
         `Site exception failed (${errorCode}).`,
+        'error',
       );
       return;
     }
     renderStatus(status.status);
-    setText(
+    setResult(
       document.querySelector('#site-tools-result'),
       result?.state === 'partial'
         ? `Request-origin exception partially applied. ${operationDiagnostics(result).join('; ')}`
         : 'Requests initiated by this site will bypass blocking rules.',
+      result?.state === 'partial' ? 'info' : 'success',
     );
   } catch {
-    setText(document.querySelector('#site-tools-result'), 'The site exception update failed.');
+    setResult(
+      document.querySelector('#site-tools-result'),
+      'The site exception update failed.',
+      'error',
+    );
   } finally {
     siteAllowButton.disabled = false;
   }
 });
 
+function buildDomainRuleText(domain: string, action: string, scope: string): string | null {
+  const normalized = normalizeDnrDomain(domain);
+  if (!normalized) return null;
+  if (action !== 'block' && action !== 'allow') return null;
+  if (scope !== 'all' && scope !== 'document' && scope !== 'outbound') return null;
+  if (scope === 'outbound' && action !== 'block') return null;
+  const exception = action === 'allow' ? '@@' : '';
+  return scope === 'outbound'
+    ? `*$document,domain=${normalized},third-party`
+    : `${exception}||${normalized}^${scope === 'document' ? '$document' : ''}`;
+}
+
+function updateDomainRulePreview(): void {
+  const preview = document.querySelector<HTMLElement>('#domain-rule-preview');
+  const domainInput = document.querySelector<HTMLInputElement>('#domain-rule-domain');
+  const actionInput = document.querySelector<HTMLSelectElement>('#domain-rule-action');
+  const scopeInput = document.querySelector<HTMLSelectElement>('#domain-rule-scope');
+  if (!preview || !domainInput || !actionInput || !scopeInput) return;
+  const rule = buildDomainRuleText(domainInput.value, actionInput.value, scopeInput.value);
+  if (!rule) {
+    preview.hidden = true;
+    preview.textContent = '';
+    return;
+  }
+  preview.hidden = false;
+  preview.textContent = `Rule preview: ${rule}`;
+}
+
 const domainRuleButton = document.querySelector<HTMLButtonElement>('#add-domain-rule');
+const domainRuleDomain = document.querySelector<HTMLInputElement>('#domain-rule-domain');
+const domainRuleAction = document.querySelector<HTMLSelectElement>('#domain-rule-action');
 const domainRuleScope = document.querySelector<HTMLSelectElement>('#domain-rule-scope');
+domainRuleDomain?.addEventListener('input', updateDomainRulePreview);
+domainRuleAction?.addEventListener('change', updateDomainRulePreview);
 domainRuleScope?.addEventListener('change', () => {
   const label = document.querySelector<HTMLElement>('#domain-rule-domain-label');
   const helper = document.querySelector<HTMLElement>('#domain-rule-scope-help');
@@ -670,6 +955,7 @@ domainRuleScope?.addEventListener('change', () => {
   helper.textContent = outbound
     ? 'Block navigation started on this domain when the destination is a third-party site.'
     : 'Block all matching requests or page navigation to the destination domain.';
+  updateDomainRulePreview();
 });
 
 domainRuleButton?.addEventListener('click', () => {
@@ -681,7 +967,11 @@ domainRuleButton?.addEventListener('click', () => {
 
   const domain = normalizeDnrDomain(domainInput.value);
   if (!domain) {
-    setText(document.querySelector('#rules-result'), 'Enter a valid destination domain.');
+    setResult(
+      document.querySelector('#rules-result'),
+      'Enter a valid destination domain.',
+      'error',
+    );
     return;
   }
   if (
@@ -690,24 +980,30 @@ domainRuleButton?.addEventListener('click', () => {
       scopeInput.value !== 'document' &&
       scopeInput.value !== 'outbound')
   ) {
-    setText(document.querySelector('#rules-result'), 'Choose a valid action and request scope.');
+    setResult(
+      document.querySelector('#rules-result'),
+      'Choose a valid action and request scope.',
+      'error',
+    );
     return;
   }
   if (scopeInput.value === 'outbound' && actionInput.value !== 'block') {
-    setText(
+    setResult(
       document.querySelector('#rules-result'),
       'Navigation away from a domain can only be blocked.',
+      'error',
     );
     return;
   }
 
-  const exception = actionInput.value === 'allow' ? '@@' : '';
-  const rule =
-    scopeInput.value === 'outbound'
-      ? `*$document,domain=${domain},third-party`
-      : `${exception}||${domain}^${scopeInput.value === 'document' ? '$document' : ''}`;
+  const rule = buildDomainRuleText(domain, actionInput.value, scopeInput.value);
+  if (!rule) return;
   if (textarea.value.split(/\r?\n/u).some((line) => line.trim() === rule)) {
-    setText(document.querySelector('#rules-result'), 'That domain rule is already in the editor.');
+    setResult(
+      document.querySelector('#rules-result'),
+      'That domain rule is already in the editor.',
+      'info',
+    );
     return;
   }
 
@@ -715,39 +1011,61 @@ domainRuleButton?.addEventListener('click', () => {
   textarea.value = existingText ? `${existingText}\n${rule}` : rule;
   const advancedRules = document.querySelector<HTMLDetailsElement>('#advanced-rules');
   if (advancedRules) advancedRules.open = true;
-  setText(
+  setResult(
     document.querySelector('#rules-result'),
     'Rule added to the editor. Validate and apply it to activate filtering.',
+    'info',
   );
 });
 
-async function updateCosmeticSetting(disabled: boolean): Promise<void> {
+async function updateCosmeticSetting(
+  disabled: boolean,
+  trigger?: HTMLButtonElement,
+): Promise<void> {
   const input = document.querySelector<HTMLInputElement>('#cosmetic-domain');
   if (!input) return;
-  const response = await send({
-    type: 'set-cosmetic-disabled',
-    domain: input.value,
-    disabled,
-  });
-  const status = parseStatusResponse(response);
-  if (!status) {
-    setText(document.querySelector('#site-tools-result'), 'Cosmetic site setting failed.');
-    return;
+  if (trigger) trigger.disabled = true;
+  try {
+    const response = await send({
+      type: 'set-cosmetic-disabled',
+      domain: input.value,
+      disabled,
+    });
+    const status = parseStatusResponse(response);
+    if (!status) {
+      setResult(
+        document.querySelector('#site-tools-result'),
+        'Cosmetic site setting failed.',
+        'error',
+      );
+      return;
+    }
+    renderStatus(status.status);
+    setResult(
+      document.querySelector('#site-tools-result'),
+      disabled
+        ? 'Cosmetic filtering disabled on this site.'
+        : 'Cosmetic filtering enabled on this site.',
+      'success',
+    );
+  } catch {
+    setResult(
+      document.querySelector('#site-tools-result'),
+      'Cosmetic site setting failed.',
+      'error',
+    );
+  } finally {
+    if (trigger) trigger.disabled = false;
   }
-  renderStatus(status.status);
-  setText(
-    document.querySelector('#site-tools-result'),
-    disabled
-      ? 'Cosmetic filtering disabled on this site.'
-      : 'Cosmetic filtering enabled on this site.',
-  );
 }
 
-document.querySelector('#disable-cosmetics')?.addEventListener('click', () => {
-  void updateCosmeticSetting(true);
+document.querySelector('#disable-cosmetics')?.addEventListener('click', (event) => {
+  const button = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : undefined;
+  void updateCosmeticSetting(true, button);
 });
-document.querySelector('#enable-cosmetics')?.addEventListener('click', () => {
-  void updateCosmeticSetting(false);
+document.querySelector('#enable-cosmetics')?.addEventListener('click', (event) => {
+  const button = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : undefined;
+  void updateCosmeticSetting(false, button);
 });
 
 document.querySelector('#site-allowlist')?.addEventListener('click', async (event) => {
