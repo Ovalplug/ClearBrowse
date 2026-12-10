@@ -681,6 +681,10 @@
             Delete saved cleanup for this site
           </button>
           <p class="result" id="popup-result" role="status"></p>
+          <button class="button button-danger button-wide" id="block-current-site" type="button">
+            Block all requests to this domain
+          </button>
+          <p class="result" id="block-current-site-result" role="status"></p>
 
           <details class="sub-accordion">
             <summary>
@@ -766,7 +770,7 @@
         </summary>
         <div class="accordion-body">
           <div class="field">
-            <label for="domain-rule-domain">Destination domain</label>
+            <label for="domain-rule-domain" id="domain-rule-domain-label">Destination domain</label>
             <input
               id="domain-rule-domain"
               type="text"
@@ -788,9 +792,13 @@
               <select id="domain-rule-scope">
                 <option value="all">All requests</option>
                 <option value="document">Page navigation</option>
+                <option value="outbound">Navigation away from this domain</option>
               </select>
             </div>
           </div>
+          <p class="helper" id="domain-rule-scope-help">
+            Block all matching requests or page navigation to the destination domain.
+          </p>
           <button class="button button-wide" id="add-domain-rule" type="button">
             Add rule to editor
           </button>

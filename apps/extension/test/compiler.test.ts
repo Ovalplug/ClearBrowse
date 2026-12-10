@@ -83,6 +83,23 @@ describe('declarativeNetRequest compiler', () => {
     expect(allowRules.every((rule) => rule.priority === 200)).toBe(true);
   });
 
+  it('compiles navigation-away rules only for third-party destinations', () => {
+    const result = compileDnrRules(parse('*$document,domain=site.example,third-party'));
+    expect(result.rules).toEqual([
+      {
+        id: 1,
+        priority: 10,
+        action: { type: 'block' },
+        condition: {
+          urlFilter: '*',
+          initiatorDomains: ['site.example'],
+          resourceTypes: ['main_frame'],
+          domainType: 'thirdParty',
+        },
+      },
+    ]);
+  });
+
   it('keeps explicit user blocks above per-site allowlists', () => {
     const result = compileDnrRules(parse('||tracker.example^'), {
       userOverrides: [{ id: 'user-block', domain: 'tracker.example', action: 'block' }],

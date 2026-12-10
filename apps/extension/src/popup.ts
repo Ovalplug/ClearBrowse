@@ -418,6 +418,80 @@ async function loadRuleText(): Promise<void> {
   }
 }
 
+function allowsDomain(line: string, domain: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('@@')) return false;
+  let pattern = trimmed.slice(2).split('$', 1)[0] ?? '';
+  if (pattern.startsWith('||')) pattern = pattern.slice(2);
+  else if (pattern.startsWith('|')) pattern = pattern.slice(1);
+  if (pattern.endsWith('^')) pattern = pattern.slice(0, -1);
+  return pattern.toLowerCase() === domain;
+}
+
+const blockCurrentSite = document.querySelector<HTMLButtonElement>('#block-current-site');
+blockCurrentSite?.addEventListener('click', async () => {
+  const resultElement = document.querySelector<HTMLElement>('#block-current-site-result');
+  blockCurrentSite.disabled = true;
+  setText(resultElement, 'Adding and applying site block…');
+  try {
+    const tab = await activeTab();
+    const displayedDomain = document.querySelector<HTMLElement>('#current-domain')?.textContent;
+    const domain = tab?.domain ?? normalizeDnrDomain(displayedDomain ?? '');
+    if (!domain) {
+      setText(resultElement, 'Open a web page before blocking its domain.');
+      return;
+    }
+    const rulesResponse = await send({ type: 'rules' });
+    if (
+      !isRecord(rulesResponse) ||
+      rulesResponse.ok !== true ||
+      typeof rulesResponse.ruleText !== 'string'
+    ) {
+      setText(resultElement, 'Saved rules could not be read.');
+      return;
+    }
+    const siteRule = `||${domain}^`;
+    const existingLines = rulesResponse.ruleText
+      .split(/\r?\n/u)
+      .filter((line) => !allowsDomain(line, domain));
+    const ruleExists = existingLines.some((line) => line.trim() === siteRule);
+    const ruleText = ruleExists
+      ? existingLines.join('\n')
+      : `${existingLines.join('\n').trimEnd()}${existingLines.some((line) => line.trim()) ? '\n' : ''}${siteRule}`;
+    const response = await send({ type: 'set-rules', ruleText });
+    const status = parseStatusResponse(response);
+    const result = operationResult(response);
+    if (
+      !status ||
+      !isRecord(response) ||
+      response.ok !== true ||
+      (isRecord(result) && result.state === 'failed')
+    ) {
+      const errorCode =
+        isRecord(result) && typeof result.errorCode === 'string'
+          ? result.errorCode
+          : isRecord(response) && typeof response.errorCode === 'string'
+            ? response.errorCode
+            : 'RULE_UPDATE_FAILED';
+      setText(resultElement, `The domain was not blocked (${errorCode}). Existing rules remain.`);
+      return;
+    }
+    const textarea = document.querySelector<HTMLTextAreaElement>('#rules');
+    if (textarea) textarea.value = ruleText;
+    renderStatus(status.status);
+    setText(
+      resultElement,
+      ruleExists
+        ? `${domain} is already blocked by a saved rule.`
+        : `${domain} is now blocked, including future page navigation.`,
+    );
+  } catch {
+    setText(resultElement, 'The domain could not be blocked. Existing rules remain.');
+  } finally {
+    blockCurrentSite.disabled = false;
+  }
+});
+
 const toggle = document.querySelector<HTMLButtonElement>('#toggle');
 toggle?.addEventListener('click', async () => {
   toggle.disabled = true;
@@ -553,6 +627,18 @@ siteAllowButton?.addEventListener('click', async () => {
 });
 
 const domainRuleButton = document.querySelector<HTMLButtonElement>('#add-domain-rule');
+const domainRuleScope = document.querySelector<HTMLSelectElement>('#domain-rule-scope');
+domainRuleScope?.addEventListener('change', () => {
+  const label = document.querySelector<HTMLElement>('#domain-rule-domain-label');
+  const helper = document.querySelector<HTMLElement>('#domain-rule-scope-help');
+  if (!label || !helper) return;
+  const outbound = domainRuleScope.value === 'outbound';
+  label.textContent = outbound ? 'Origin domain' : 'Destination domain';
+  helper.textContent = outbound
+    ? 'Block navigation started on this domain when the destination is a third-party site.'
+    : 'Block all matching requests or page navigation to the destination domain.';
+});
+
 domainRuleButton?.addEventListener('click', () => {
   const domainInput = document.querySelector<HTMLInputElement>('#domain-rule-domain');
   const actionInput = document.querySelector<HTMLSelectElement>('#domain-rule-action');
@@ -567,15 +653,26 @@ domainRuleButton?.addEventListener('click', () => {
   }
   if (
     (actionInput.value !== 'block' && actionInput.value !== 'allow') ||
-    (scopeInput.value !== 'all' && scopeInput.value !== 'document')
+    (scopeInput.value !== 'all' &&
+      scopeInput.value !== 'document' &&
+      scopeInput.value !== 'outbound')
   ) {
     setText(document.querySelector('#rules-result'), 'Choose a valid action and request scope.');
     return;
   }
+  if (scopeInput.value === 'outbound' && actionInput.value !== 'block') {
+    setText(
+      document.querySelector('#rules-result'),
+      'Navigation away from a domain can only be blocked.',
+    );
+    return;
+  }
 
   const exception = actionInput.value === 'allow' ? '@@' : '';
-  const resourceOption = scopeInput.value === 'document' ? '$document' : '';
-  const rule = `${exception}||${domain}^${resourceOption}`;
+  const rule =
+    scopeInput.value === 'outbound'
+      ? `*$document,domain=${domain},third-party`
+      : `${exception}||${domain}^${scopeInput.value === 'document' ? '$document' : ''}`;
   if (textarea.value.split(/\r?\n/u).some((line) => line.trim() === rule)) {
     setText(document.querySelector('#rules-result'), 'That domain rule is already in the editor.');
     return;

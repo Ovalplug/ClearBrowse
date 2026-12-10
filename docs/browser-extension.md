@@ -11,8 +11,10 @@ The Phase 5 extension implements local network-rule filtering through Manifest V
   per-site exceptions in browser-local storage.
 - The popup distinguishes request-origin exceptions (requests initiated by the listed site) from
   destination-domain rules (requests sent to a domain). A domain-rule builder can block or allow all
-  request types, or top-level navigation only, without typing filter syntax. Generated rules are
-  added to the editor and must be validated and applied.
+  request types, top-level navigation only, or block navigation away from an origin domain to
+  third-party sites. Generated rules are added to the editor and must be validated and applied.
+- The Current site section can immediately block all requests to the active HTTP(S) domain. The
+  action appends `||domain^` to the saved rule list, validates it, and applies it atomically.
 - The advanced rule editor accepts the documented ABP-style syntax. Allow rules written there apply
   to matching destination requests regardless of their initiator.
 - Use the emergency-disable control to remove this extension's dynamic rules. Re-enabling restores
@@ -77,9 +79,13 @@ For each target browser, load the corresponding build directory and verify:
    that domain, but a direct address-bar navigation to `example.com` remains blocked by step 1.
 4. Use the domain-rule builder to add an allow rule for `example.com` with **Top-level navigation
    only**; apply it and confirm direct navigation is allowed. Remove it afterward.
-5. Submit malformed or unsupported input and confirm the previous working rules remain installed.
-6. Disable and re-enable protection; inspect status and confirm the installed rule count changes.
-7. Start with no rules and confirm the popup does not claim filtering is active.
+5. Use the rule builder to block **Navigation away from this domain** for a test origin. Verify
+   links within the same site remain available while links to a third-party site are blocked.
+6. Navigate to a test site and use **Block all requests to this domain**. Verify future navigation
+   to that domain is blocked.
+7. Submit malformed or unsupported input and confirm the previous working rules remain installed.
+8. Disable and re-enable protection; inspect status and confirm the installed rule count changes.
+9. Start with no rules and confirm the popup does not claim filtering is active.
 
 Do not advertise browser support until these checks pass on the documented browser versions.
 

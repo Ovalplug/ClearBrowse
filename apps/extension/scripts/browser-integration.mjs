@@ -51,7 +51,7 @@ async function runTarget(target, serverPort) {
     args: [
       '--disable-extensions-except=' + chromiumExtension,
       '--load-extension=' + chromiumExtension,
-      '--host-resolver-rules=MAP blocked.test 127.0.0.1',
+      '--host-resolver-rules=MAP blocked.test 127.0.0.1, MAP outbound.test 127.0.0.1',
     ],
   });
 
@@ -105,6 +105,34 @@ async function runTarget(target, serverPort) {
     if ((await page.title()) !== 'ClearBrowse integration server') {
       throw new Error(`${target.name}: top-level exception did not allow navigation`);
     }
+
+    response = await sendExtensionMessage(controlPage, {
+      type: 'set-rules',
+      ruleText: '*$document,domain=blocked.test,third-party',
+    });
+    if (!response?.ok || response.result?.state !== 'applied') {
+      throw new Error(`${target.name}: failed to apply outbound navigation rule`);
+    }
+    await page.goto(`http://blocked.test:${serverPort}/`);
+    await page.locator('#same-site').click();
+    await page.waitForLoadState('domcontentloaded');
+    if ((await page.title()) !== 'ClearBrowse integration server') {
+      throw new Error(`${target.name}: outbound navigation rule blocked same-site navigation`);
+    }
+    await page.goto(`http://blocked.test:${serverPort}/`);
+    let outboundBlocked = false;
+    try {
+      await page.locator('#third-party').click({ timeout: 10_000 });
+      await page.waitForLoadState('domcontentloaded');
+      outboundBlocked = (await page.title()) !== 'ClearBrowse integration server';
+    } catch {
+      outboundBlocked = true;
+    }
+    if (!outboundBlocked) {
+      throw new Error(`${target.name}: outbound navigation rule allowed third-party navigation`);
+    }
+    await page.close();
+    page = await context.newPage();
 
     const beforeMalformed = await sendExtensionMessage(controlPage, { type: 'rules' });
     response = await sendExtensionMessage(controlPage, {
@@ -230,7 +258,39 @@ async function runTarget(target, serverPort) {
       throw new Error(`${target.name}: saved popup recipe did not release the scroll lock`);
     }
 
+    await page.bringToFront();
+    await controlPage.locator('#current-domain').evaluate((element) => {
+      element.textContent = 'blocked.test';
+    });
+    await controlPage.locator('#block-current-site').evaluate((button) => button.click());
+    await controlPage.waitForTimeout(500);
+    const quickBlockResult =
+      (await controlPage.locator('#block-current-site-result').textContent()) ?? '';
+    if (!quickBlockResult.includes('is now blocked')) {
+      throw new Error(`${target.name}: current-site block failed: ${quickBlockResult}`);
+    }
+    const savedRules = await sendExtensionMessage(controlPage, { type: 'rules' });
+    if (
+      savedRules?.ruleText?.split(/\r?\n/u).includes('@@||blocked.test^$document') ||
+      !savedRules?.ruleText?.split(/\r?\n/u).includes('||blocked.test^')
+    ) {
+      throw new Error(`${target.name}: current-site block did not replace the domain exception`);
+    }
     await page.close();
+    const blockedAgain = await context.newPage();
+    try {
+      await blockedAgain.goto(`http://blocked.test:${serverPort}/`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 10_000,
+      });
+      if ((await blockedAgain.title()) === 'ClearBrowse integration server') {
+        throw new Error(`${target.name}: current-site block did not prevent future navigation`);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('current-site block')) throw error;
+    } finally {
+      await blockedAgain.close();
+    }
   } finally {
     await context.close();
     await rm(profile, { recursive: true, force: true });
@@ -259,7 +319,13 @@ const server = createServer((request, response) => {
       <script>document.documentElement.classList.add('sp-message-open');</script>`);
     return;
   }
-  response.end('<!doctype html><title>ClearBrowse integration server</title><h1>ClearBrowse</h1>');
+  response.end(`<!doctype html>
+    <title>ClearBrowse integration server</title>
+    <h1>ClearBrowse</h1>
+    <a id="same-site" href="/same-site">Same site</a>
+    <a id="third-party" href="http://${request.headers.host?.replace('blocked.test', 'outbound.test')}/">
+      Third-party site
+    </a>`);
 });
 
 await new Promise((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
