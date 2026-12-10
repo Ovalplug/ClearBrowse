@@ -1,6 +1,17 @@
+import { parseRuleList } from '@clearbrowse/rules';
+import type { RuleSource } from '@clearbrowse/shared';
 import { getWebExtensionApi } from './browser-api.js';
 import { normalizeDnrDomain } from './compiler.js';
 import type { ProtectionControlState, ProtectionStatus } from './types.js';
+
+const builderRuleSource: RuleSource = {
+  id: 'clearbrowse-local',
+  kind: 'user',
+  version: '1',
+  checksum: 'local-user-input',
+  attribution: 'Rules entered locally by the user',
+  category: 'custom',
+};
 
 interface StatusResponse {
   readonly ok: true;
@@ -912,98 +923,217 @@ siteAllowButton?.addEventListener('click', async () => {
   }
 });
 
-function buildDomainRuleText(domain: string, action: string, scope: string): string | null {
-  const normalized = normalizeDnrDomain(domain);
-  if (!normalized) return null;
-  if (action !== 'block' && action !== 'allow') return null;
-  if (scope !== 'all' && scope !== 'document' && scope !== 'outbound') return null;
-  if (scope === 'outbound' && action !== 'block') return null;
+const networkScopeValues = new Set([
+  'all',
+  'document',
+  'outbound',
+  'script',
+  'image',
+  'stylesheet',
+  'xhr',
+  'subdocument',
+  'websocket',
+]);
+
+function parseContextDomains(
+  raw: string,
+): { ok: true; domains: string[] } | { ok: false; error: string } {
+  const entries = raw
+    .split(/[\s,|]+/u)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (entries.length === 0) return { ok: true, domains: [] };
+  if (entries.length > 64) {
+    return { ok: false, error: 'At most 64 initiator domains are allowed.' };
+  }
+  const normalized: string[] = [];
+  for (const entry of entries) {
+    const domain = normalizeDnrDomain(entry);
+    if (!domain) return { ok: false, error: `Invalid initiator domain: ${entry}` };
+    normalized.push(domain);
+  }
+  return { ok: true, domains: [...new Set(normalized)] };
+}
+
+function buildRuleFromBuilder():
+  { readonly ok: true; readonly rule: string } | { readonly ok: false; readonly error: string } {
+  const kind = document.querySelector<HTMLSelectElement>('#domain-rule-kind')?.value ?? 'domain';
+  const action = document.querySelector<HTMLSelectElement>('#domain-rule-action')?.value ?? 'block';
+  const targetRaw = document.querySelector<HTMLInputElement>('#domain-rule-domain')?.value ?? '';
+  const selectorRaw =
+    document.querySelector<HTMLInputElement>('#domain-rule-selector')?.value ?? '';
+  const scope = document.querySelector<HTMLSelectElement>('#domain-rule-scope')?.value ?? 'all';
+  const party = document.querySelector<HTMLSelectElement>('#domain-rule-party')?.value ?? 'any';
+  const contextRaw = document.querySelector<HTMLInputElement>('#domain-rule-context')?.value ?? '';
+
+  if (action !== 'block' && action !== 'allow') {
+    return { ok: false, error: 'Choose a valid action.' };
+  }
   const exception = action === 'allow' ? '@@' : '';
-  return scope === 'outbound'
-    ? `*$document,domain=${normalized},third-party`
-    : `${exception}||${normalized}^${scope === 'document' ? '$document' : ''}`;
+
+  if (kind === 'cosmetic') {
+    const domain = normalizeDnrDomain(targetRaw);
+    if (!domain) return { ok: false, error: 'Enter a valid site domain.' };
+    const selector = selectorRaw.trim();
+    if (!selector) return { ok: false, error: 'Enter a CSS selector.' };
+    const candidate = `${exception}${domain}##${selector}`;
+    const parsed = parseRuleList(candidate, { source: builderRuleSource });
+    if (parsed.diagnostics.length > 0 || parsed.rules.length === 0) {
+      return {
+        ok: false,
+        error: parsed.diagnostics[0]?.message ?? 'Invalid cosmetic rule.',
+      };
+    }
+    return { ok: true, rule: candidate };
+  }
+
+  if (!networkScopeValues.has(scope)) {
+    return { ok: false, error: 'Choose a valid request scope.' };
+  }
+
+  if (scope === 'outbound') {
+    if (kind !== 'domain') {
+      return {
+        ok: false,
+        error: 'Navigation away from a domain requires Domain rule mode.',
+      };
+    }
+    if (action !== 'block') {
+      return { ok: false, error: 'Navigation away from a domain can only be blocked.' };
+    }
+    const domain = normalizeDnrDomain(targetRaw);
+    if (!domain) return { ok: false, error: 'Enter a valid origin domain.' };
+    return { ok: true, rule: `*$document,domain=${domain},third-party` };
+  }
+
+  let pattern: string;
+  if (kind === 'domain') {
+    const domain = normalizeDnrDomain(targetRaw);
+    if (!domain) return { ok: false, error: 'Enter a valid destination domain.' };
+    pattern = `||${domain}^`;
+  } else if (kind === 'url') {
+    const trimmed = targetRaw.trim();
+    if (!trimmed) return { ok: false, error: 'Enter a URL or wildcard pattern.' };
+    pattern = trimmed;
+  } else {
+    return { ok: false, error: 'Choose a valid rule type.' };
+  }
+
+  const options: string[] = [];
+  if (scope !== 'all') options.push(scope);
+  if (party === 'third-party' || party === 'not-third-party') options.push(party);
+  else if (party !== 'any') return { ok: false, error: 'Choose a valid party filter.' };
+
+  const context = parseContextDomains(contextRaw);
+  if (!context.ok) return { ok: false, error: context.error };
+  if (context.domains.length > 0) options.push(`domain=${context.domains.join('|')}`);
+
+  const candidate = `${exception}${pattern}${options.length > 0 ? `$${options.join(',')}` : ''}`;
+  const parsed = parseRuleList(candidate, { source: builderRuleSource });
+  if (parsed.diagnostics.length > 0 || parsed.rules.length === 0) {
+    return {
+      ok: false,
+      error: parsed.diagnostics[0]?.message ?? 'Rule syntax is not supported.',
+    };
+  }
+  return { ok: true, rule: candidate };
+}
+
+function syncRuleBuilderFields(): void {
+  const kind = document.querySelector<HTMLSelectElement>('#domain-rule-kind')?.value ?? 'domain';
+  const scope = document.querySelector<HTMLSelectElement>('#domain-rule-scope')?.value ?? 'all';
+  const label = document.querySelector<HTMLElement>('#domain-rule-domain-label');
+  const domainInput = document.querySelector<HTMLInputElement>('#domain-rule-domain');
+  const selectorField = document.querySelector<HTMLElement>('#domain-rule-selector-field');
+  const networkOptions = document.querySelector<HTMLElement>('#domain-rule-network-options');
+  const partyField = document.querySelector<HTMLElement>('#domain-rule-party-field');
+  const contextField = document.querySelector<HTMLElement>('#domain-rule-context-field');
+  const helper = document.querySelector<HTMLElement>('#domain-rule-scope-help');
+
+  const isCosmetic = kind === 'cosmetic';
+  const isUrl = kind === 'url';
+  const isOutbound = !isCosmetic && scope === 'outbound';
+
+  if (selectorField) selectorField.hidden = !isCosmetic;
+  if (networkOptions) networkOptions.hidden = isCosmetic;
+  if (partyField) partyField.hidden = isCosmetic || isOutbound;
+  if (contextField) contextField.hidden = isCosmetic || isOutbound;
+
+  if (label) {
+    label.textContent = isCosmetic
+      ? 'Site domain'
+      : isUrl
+        ? 'URL or wildcard pattern'
+        : isOutbound
+          ? 'Origin domain'
+          : 'Destination domain';
+  }
+  if (domainInput) {
+    domainInput.placeholder = isUrl ? 'https://example.com/ads/*' : 'example.com';
+  }
+  if (helper) {
+    helper.textContent = isCosmetic
+      ? 'Hide matching CSS selectors on the specified site without running scripts.'
+      : isOutbound
+        ? 'Block navigation started on this domain when the destination is a third-party site.'
+        : isUrl
+          ? 'Match bounded URL or wildcard patterns (*, leading/trailing |) with optional filters.'
+          : 'Block or allow requests to the destination domain with optional type, party, or site filters.';
+  }
+  updateDomainRulePreview();
 }
 
 function updateDomainRulePreview(): void {
   const preview = document.querySelector<HTMLElement>('#domain-rule-preview');
-  const domainInput = document.querySelector<HTMLInputElement>('#domain-rule-domain');
-  const actionInput = document.querySelector<HTMLSelectElement>('#domain-rule-action');
-  const scopeInput = document.querySelector<HTMLSelectElement>('#domain-rule-scope');
-  if (!preview || !domainInput || !actionInput || !scopeInput) return;
-  const rule = buildDomainRuleText(domainInput.value, actionInput.value, scopeInput.value);
-  if (!rule) {
+  if (!preview) return;
+  const built = buildRuleFromBuilder();
+  if (!built.ok) {
     preview.hidden = true;
     preview.textContent = '';
     return;
   }
   preview.hidden = false;
-  preview.textContent = `Rule preview: ${rule}`;
+  preview.textContent = `Rule preview: ${built.rule}`;
 }
 
 const domainRuleButton = document.querySelector<HTMLButtonElement>('#add-domain-rule');
+const domainRuleKind = document.querySelector<HTMLSelectElement>('#domain-rule-kind');
 const domainRuleDomain = document.querySelector<HTMLInputElement>('#domain-rule-domain');
+const domainRuleSelector = document.querySelector<HTMLInputElement>('#domain-rule-selector');
 const domainRuleAction = document.querySelector<HTMLSelectElement>('#domain-rule-action');
 const domainRuleScope = document.querySelector<HTMLSelectElement>('#domain-rule-scope');
+const domainRuleParty = document.querySelector<HTMLSelectElement>('#domain-rule-party');
+const domainRuleContext = document.querySelector<HTMLInputElement>('#domain-rule-context');
+
+domainRuleKind?.addEventListener('change', syncRuleBuilderFields);
+domainRuleScope?.addEventListener('change', syncRuleBuilderFields);
 domainRuleDomain?.addEventListener('input', updateDomainRulePreview);
+domainRuleSelector?.addEventListener('input', updateDomainRulePreview);
 domainRuleAction?.addEventListener('change', updateDomainRulePreview);
-domainRuleScope?.addEventListener('change', () => {
-  const label = document.querySelector<HTMLElement>('#domain-rule-domain-label');
-  const helper = document.querySelector<HTMLElement>('#domain-rule-scope-help');
-  if (!label || !helper) return;
-  const outbound = domainRuleScope.value === 'outbound';
-  label.textContent = outbound ? 'Origin domain' : 'Destination domain';
-  helper.textContent = outbound
-    ? 'Block navigation started on this domain when the destination is a third-party site.'
-    : 'Block all matching requests or page navigation to the destination domain.';
-  updateDomainRulePreview();
-});
+domainRuleParty?.addEventListener('change', updateDomainRulePreview);
+domainRuleContext?.addEventListener('input', updateDomainRulePreview);
 
 domainRuleButton?.addEventListener('click', () => {
-  const domainInput = document.querySelector<HTMLInputElement>('#domain-rule-domain');
-  const actionInput = document.querySelector<HTMLSelectElement>('#domain-rule-action');
-  const scopeInput = document.querySelector<HTMLSelectElement>('#domain-rule-scope');
   const textarea = document.querySelector<HTMLTextAreaElement>('#rules');
-  if (!domainInput || !actionInput || !scopeInput || !textarea) return;
+  if (!textarea) return;
 
-  const domain = normalizeDnrDomain(domainInput.value);
-  if (!domain) {
-    setResult(
-      document.querySelector('#rules-result'),
-      'Enter a valid destination domain.',
-      'error',
-    );
-    return;
-  }
-  if (
-    (actionInput.value !== 'block' && actionInput.value !== 'allow') ||
-    (scopeInput.value !== 'all' &&
-      scopeInput.value !== 'document' &&
-      scopeInput.value !== 'outbound')
-  ) {
-    setResult(
-      document.querySelector('#rules-result'),
-      'Choose a valid action and request scope.',
-      'error',
-    );
-    return;
-  }
-  if (scopeInput.value === 'outbound' && actionInput.value !== 'block') {
-    setResult(
-      document.querySelector('#rules-result'),
-      'Navigation away from a domain can only be blocked.',
-      'error',
-    );
+  const built = buildRuleFromBuilder();
+  if (!built.ok) {
+    setResult(document.querySelector('#rules-result'), built.error, 'error');
+    const advancedRules = document.querySelector<HTMLDetailsElement>('#advanced-rules');
+    if (advancedRules) advancedRules.open = true;
     return;
   }
 
-  const rule = buildDomainRuleText(domain, actionInput.value, scopeInput.value);
-  if (!rule) return;
+  const rule = built.rule;
   if (textarea.value.split(/\r?\n/u).some((line) => line.trim() === rule)) {
     setResult(
       document.querySelector('#rules-result'),
-      'That domain rule is already in the editor.',
+      'That rule is already in the editor.',
       'info',
     );
+    const advancedRules = document.querySelector<HTMLDetailsElement>('#advanced-rules');
+    if (advancedRules) advancedRules.open = true;
     return;
   }
 

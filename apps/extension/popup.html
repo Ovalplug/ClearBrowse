@@ -1065,6 +1065,23 @@
           <span class="chevron" aria-hidden="true"></span>
         </summary>
         <div class="accordion-body">
+          <div class="field-grid">
+            <div class="field">
+              <label for="domain-rule-kind">Rule type</label>
+              <select id="domain-rule-kind">
+                <option value="domain">Domain rule</option>
+                <option value="url">URL / wildcard pattern</option>
+                <option value="cosmetic">Cosmetic element hiding</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="domain-rule-action">Action</label>
+              <select id="domain-rule-action">
+                <option value="block">Block / Hide</option>
+                <option value="allow">Allow / Exception</option>
+              </select>
+            </div>
+          </div>
           <div class="field">
             <label for="domain-rule-domain" id="domain-rule-domain-label">Destination domain</label>
             <input
@@ -1072,25 +1089,52 @@
               type="text"
               autocomplete="off"
               placeholder="example.com"
-              maxlength="253"
+              maxlength="2000"
             />
           </div>
-          <div class="field-grid">
-            <div class="field">
-              <label for="domain-rule-action">Action</label>
-              <select id="domain-rule-action">
-                <option value="block">Block</option>
-                <option value="allow">Allow</option>
-              </select>
-            </div>
+          <div class="field" id="domain-rule-selector-field" hidden>
+            <label for="domain-rule-selector">CSS selector</label>
+            <input
+              id="domain-rule-selector"
+              type="text"
+              autocomplete="off"
+              placeholder=".ad-banner, #popup-overlay"
+              maxlength="4096"
+            />
+          </div>
+          <div class="field-grid" id="domain-rule-network-options">
             <div class="field">
               <label for="domain-rule-scope">Request scope</label>
               <select id="domain-rule-scope">
                 <option value="all">All requests</option>
                 <option value="document">Page navigation</option>
                 <option value="outbound">Navigation away from this domain</option>
+                <option value="script">Scripts ($script)</option>
+                <option value="image">Images ($image)</option>
+                <option value="stylesheet">Stylesheets ($stylesheet)</option>
+                <option value="xhr">XHR / Fetch ($xhr)</option>
+                <option value="subdocument">Frames ($subdocument)</option>
+                <option value="websocket">WebSockets ($websocket)</option>
               </select>
             </div>
+            <div class="field" id="domain-rule-party-field">
+              <label for="domain-rule-party">Party</label>
+              <select id="domain-rule-party">
+                <option value="any">Any party</option>
+                <option value="third-party">Third-party only</option>
+                <option value="not-third-party">First-party only</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" id="domain-rule-context-field">
+            <label for="domain-rule-context">Only on initiator site(s) (optional)</label>
+            <input
+              id="domain-rule-context"
+              type="text"
+              autocomplete="off"
+              placeholder="news.example.com, app.example.com"
+              maxlength="1000"
+            />
           </div>
           <p class="helper" id="domain-rule-scope-help">
             Block all matching requests or page navigation to the destination domain.
