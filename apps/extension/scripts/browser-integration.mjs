@@ -74,7 +74,7 @@ async function runTarget(target, serverPort) {
       throw new Error(`${target.name}: failed to apply block rule: ${JSON.stringify(response)}`);
     }
 
-    const page = await context.newPage();
+    let page = await context.newPage();
     let blocked = false;
     try {
       await page.goto(`http://blocked.test:${serverPort}/`, {
@@ -86,6 +86,8 @@ async function runTarget(target, serverPort) {
       blocked = true;
     }
     if (!blocked) throw new Error(`${target.name}: blocked navigation was not blocked`);
+    await page.close();
+    page = await context.newPage();
 
     response = await sendExtensionMessage(controlPage, {
       type: 'set-rules',
