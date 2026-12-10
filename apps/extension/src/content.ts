@@ -2,9 +2,10 @@ import { parseRuleList } from '@clearbrowse/rules';
 import { compileCosmeticRules } from '@clearbrowse/site-cleanup';
 import {
   attemptConsentRejection,
+  completePreferenceCenterRejection,
   detectConsentCandidate,
+  detectPreferenceTrigger,
   verifyConsentRejection,
-  type ConsentCandidate,
   type CookieConsentStatus,
 } from '@clearbrowse/cookies';
 import type { RuleSource } from '@clearbrowse/shared';
@@ -151,6 +152,32 @@ async function runConsentCheck(): Promise<void> {
 
   const candidate = detectConsentCandidate(document);
   if (!candidate) {
+    const trigger = detectPreferenceTrigger(document);
+    if (trigger) {
+      consentAttempted = true;
+      await recordConsentStatus('DETECTED');
+      try {
+        trigger.element.click();
+      } catch {
+        await recordConsentStatus('ERROR');
+        return;
+      }
+      window.setTimeout(async () => {
+        const result = completePreferenceCenterRejection(document, trigger.platform);
+        await recordConsentStatus(result.status);
+        const verificationTarget = result.candidate;
+        if (result.status !== 'REJECTION_ATTEMPTED' || !verificationTarget) return;
+        window.setTimeout(async () => {
+          const verified = verifyConsentRejection(document, verificationTarget);
+          await recordConsentStatus(verified.status);
+          if (verified.status === 'REJECTED') {
+            clearPostRejectionOverlays(document);
+          }
+        }, 1200);
+      }, 400);
+      return;
+    }
+
     if (notDetectedRecorded) return;
     notDetectedRecorded = true;
     const result = attemptConsentRejection(document);
