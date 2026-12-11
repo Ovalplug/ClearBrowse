@@ -1,2 +1,5 @@
 docs/design-doc.md
 pnpm-lock.yaml
+**/packages.lock.json
+services/dns/**/bin/
+services/dns/**/obj/
