@@ -338,6 +338,12 @@ fully restores interaction state without writing consent.
 - Add tests for malformed requests, upstream failure, blocked/allowed domains, concurrency, and
   shutdown. Avoid logging queried domains by default.
 
+**Status:** Complete for the platform-neutral .NET resolver boundary. `services/dns` now provides
+bounded domain-only compilation, shared allow/block precedence, UDP/TCP serving, IPv4/IPv6 listen
+addresses, configured plain-DNS upstream forwarding, TCP fallback, timeout handling, bounded
+TTL-aware caching, concurrency limits, explicit failure responses, operation-failure state, and
+deterministic tests. It does not change system DNS and contains no VPN or Proton integration.
+
 ### 8.2 Implement Windows service safely
 
 - Build a .NET service and separate UI/status interface.

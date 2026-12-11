@@ -5,11 +5,13 @@ Android. Its goal is to block ads and trackers, reject cookie consent where poss
 annoyances without disrupting Proton VPN.
 
 > **Project status:** Phases 0–7 are implemented in the shared TypeScript workspace and browser
-> extension. The extension has a local rule editor, DNR compiler, cosmetic filtering, consent
-> rejection, per-site controls, and emergency disable. No rule lists are bundled, so it provides no
-> out-of-box blocking until rules are supplied. Bundled Chromium is covered by browser integration;
-> Chrome, Edge, and Firefox distribution behavior still requires real-browser manual verification.
-> Native DNS, dashboard, optional backend, and Proton integration remain unimplemented and gated.
+> extension. Phase 8.1 now provides a tested .NET DNS resolver engine, but it does not change system
+> networking or run as a Windows service. The extension has a local rule editor, DNR compiler,
+> cosmetic filtering, consent rejection, per-site controls, and emergency disable. No rule lists are
+> bundled, so it provides no out-of-box blocking until rules are supplied. Bundled Chromium is
+> covered by browser integration; Chrome, Edge, and Firefox distribution behavior still requires
+> real-browser manual verification. Windows DNS ownership/service integration, dashboard, optional
+> backend, and Proton integration remain unimplemented and gated.
 
 ## Principles
 
@@ -45,7 +47,7 @@ apps/
   dashboard/       Vue dashboard (planned)
   extension/       MV3 browser extension (runtime verification pending)
   android/         Android app (planned; native project)
-  windows/         Windows app (planned; native project)
+  windows/         Windows service and UI (planned; native project)
 backend/app/       Optional FastAPI backend (planned)
 docs/
   design-doc.md    Product and technical design
@@ -63,7 +65,7 @@ packages/
   site-cleanup/    Cosmetic filtering
   shared/          Shared types and utilities
   config/          Versioned local configuration and validation
-services/dns/      DNS service (planned)
+services/dns/      Tested standalone DNS resolver engine
 rules/             Empty, disabled first-party category templates (no active rules yet)
 docs/browser-extension.md
                    Extension build, install, permissions, and verification notes
@@ -79,6 +81,7 @@ backend are native projects and are not Node workspace packages.
 - Node.js `22.23.3` (see `.nvmrc`)
 - Corepack (included with supported Node distributions) and pnpm `12.26.0`
 - Git
+- .NET 9 SDK (only for `services/dns`)
 
 On Windows with nvm-windows:
 
@@ -121,6 +124,13 @@ to both browser manifests. The root package version remains independent.
 The Firefox bundle is built separately because its Manifest V3 background entry point differs. See
 [docs/browser-extension.md](docs/browser-extension.md) before loading either package. The extension
 has not yet been verified in a real Chrome, Edge, or Firefox installation.
+
+The native DNS resolver is independent of the pnpm workspace:
+
+```powershell
+dotnet restore services\dns\ClearBrowse.Dns.sln --locked-mode
+dotnet test services\dns\ClearBrowse.Dns.sln --no-restore
+```
 
 ## Development sequence
 
