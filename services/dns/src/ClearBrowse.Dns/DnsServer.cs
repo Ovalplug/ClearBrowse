@@ -143,6 +143,12 @@ public sealed class DnsServer : IAsyncDisposable
       {
         break;
       }
+      catch (Exception exception) when (
+          exception is SocketException or ObjectDisposedException)
+      {
+        Interlocked.Exchange(ref _lastFailure, exception);
+        break;
+      }
     }
   }
 
@@ -165,6 +171,12 @@ public sealed class DnsServer : IAsyncDisposable
       }
       catch (SocketException) when (cancellationToken.IsCancellationRequested)
       {
+        break;
+      }
+      catch (Exception exception) when (
+          exception is SocketException or ObjectDisposedException)
+      {
+        Interlocked.Exchange(ref _lastFailure, exception);
         break;
       }
     }

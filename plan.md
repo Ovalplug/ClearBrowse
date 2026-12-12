@@ -352,6 +352,14 @@ deterministic tests. It does not change system DNS and contains no VPN or Proton
 - Restore only owned prior values on stop/uninstall; define crash/reboot recovery and test it.
 - Test admin/non-admin paths, adapter changes, IPv4/IPv6, TCP/UDP, service failure, and uninstall.
 
+**Status:** Complete for implementation and deterministic safety coverage. `apps/windows` now
+provides a .NET Windows service, a separate local named-pipe status/control CLI, explicit
+consent-gated adapter activation, VPN refusal, bounded local domain rules, journaled
+automatic/static IPv4/IPv6 ownership, crash recovery, drift detection, partial-apply rollback,
+resolver failure restoration, and uninstall restoration. CI builds and tests the native projects.
+Real-device Windows, adapter-driver, and VPN compatibility evidence remains a Phase 13 release
+prerequisite.
+
 **Gate:** this phase implements only standalone DNS behavior when no competing VPN is active.
 Do not enable automatic or Proton DNS modes. Keep browser filtering as the independent fallback.
 If another VPN is detected, leave it unchanged and do not start or configure a competing DNS service.

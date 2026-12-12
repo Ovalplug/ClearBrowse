@@ -19,9 +19,9 @@ resolver engine for the future standalone Windows application.
 - Exposes listener operation failures through `DnsServer.LastFailure`.
 - Does not record query domains, URLs, or full packets in logs. The engine does not contain logging.
 
-The engine is not a Windows service. It does not inspect or change adapters, routes, DNS settings, or
-VPN state. It does not provide DNS-over-HTTPS, Proton integration, automatic mode selection, or a
-network-facing resolver.
+The engine itself does not inspect or change adapters, routes, DNS settings, or VPN state. Windows
+service ownership and restoration live in `apps/windows`. Neither project provides DNS-over-HTTPS,
+Proton integration, automatic mode selection, or a network-facing resolver.
 
 ## Rule boundary
 

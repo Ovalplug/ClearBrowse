@@ -4,14 +4,13 @@ ClearBrowse is a local-first privacy and content-blocking project for browsers, 
 Android. Its goal is to block ads and trackers, reject cookie consent where possible, and remove
 annoyances without disrupting Proton VPN.
 
-> **Project status:** Phases 0–7 are implemented in the shared TypeScript workspace and browser
-> extension. Phase 8.1 now provides a tested .NET DNS resolver engine, but it does not change system
-> networking or run as a Windows service. The extension has a local rule editor, DNR compiler,
-> cosmetic filtering, consent rejection, per-site controls, and emergency disable. No rule lists are
-> bundled, so it provides no out-of-box blocking until rules are supplied. Bundled Chromium is
-> covered by browser integration; Chrome, Edge, and Firefox distribution behavior still requires
-> real-browser manual verification. Windows DNS ownership/service integration, dashboard, optional
-> backend, and Proton integration remain unimplemented and gated.
+> **Project status:** Phases 0–8 are implemented. The browser extension has a local rule editor,
+> DNR compiler, cosmetic filtering, consent rejection, and per-site controls. The .NET DNS engine
+> and Windows service now provide explicit, ownership-safe standalone DNS control, without Proton
+> integration or automatic mode selection. No rule lists are bundled, so filtering needs supplied
+> rules. Browser and native Windows behavior still requires the documented real-device release
+> matrices. Dashboard, Android, optional backend, and Proton integration remain unimplemented and
+> gated.
 
 ## Principles
 
@@ -47,7 +46,7 @@ apps/
   dashboard/       Vue dashboard (planned)
   extension/       MV3 browser extension (runtime verification pending)
   android/         Android app (planned; native project)
-  windows/         Windows service and UI (planned; native project)
+  windows/         Windows DNS service and status/control CLI (real-device verification pending)
 backend/app/       Optional FastAPI backend (planned)
 docs/
   design-doc.md    Product and technical design
@@ -74,7 +73,8 @@ AGENTS.md          Repository-specific contributor and agent guidance
 ```
 
 The TypeScript projects use a pnpm workspace and Turborepo. Android, Windows, and the Python
-backend are native projects and are not Node workspace packages.
+backend are native projects and are not Node workspace packages. Windows uses .NET 9 outside the
+pnpm workspace.
 
 ## Prerequisites
 
@@ -130,6 +130,8 @@ The native DNS resolver is independent of the pnpm workspace:
 ```powershell
 dotnet restore services\dns\ClearBrowse.Dns.sln --locked-mode
 dotnet test services\dns\ClearBrowse.Dns.sln --no-restore
+dotnet restore apps\windows\ClearBrowse.Windows.sln --locked-mode
+dotnet test apps\windows\ClearBrowse.Windows.sln --no-restore
 ```
 
 ## Development sequence

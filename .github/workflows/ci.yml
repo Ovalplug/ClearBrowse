@@ -18,6 +18,17 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet restore services/dns/ClearBrowse.Dns.sln --locked-mode
+      - run: dotnet format services/dns/ClearBrowse.Dns.sln --verify-no-changes --no-restore
+      - run: dotnet build services/dns/ClearBrowse.Dns.sln -c Release --no-restore
+      - run: dotnet test services/dns/ClearBrowse.Dns.sln -c Release --no-build --no-restore
+      - run: dotnet restore apps/windows/ClearBrowse.Windows.sln --locked-mode
+      - run: dotnet format apps/windows/ClearBrowse.Windows.sln --verify-no-changes --no-restore
+      - run: dotnet build apps/windows/ClearBrowse.Windows.sln -c Release --no-restore
+      - run: dotnet test apps/windows/ClearBrowse.Windows.sln -c Release --no-build --no-restore
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm typecheck

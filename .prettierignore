@@ -3,3 +3,5 @@ pnpm-lock.yaml
 **/packages.lock.json
 services/dns/**/bin/
 services/dns/**/obj/
+apps/windows/**/bin/
+apps/windows/**/obj/

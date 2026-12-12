@@ -2,9 +2,10 @@
 
 ## Repository status and source of truth
 
-- ClearBrowse is a local-first, privacy-preserving content blocker. Phases 0-7 are implemented in
-  the TypeScript workspace and browser extension; native DNS apps, the dashboard, the optional
-  backend, and Proton integration are still planned.
+- ClearBrowse is a local-first, privacy-preserving content blocker. Phases 0-8 are implemented
+  across the TypeScript workspace, browser extension, DNS engine, and standalone Windows service.
+  Android, the dashboard, the optional backend, and Proton integration are still planned. Real-device
+  compatibility remains separately gated and must not be inferred from builds or unit tests.
 - Invoke the `/caveman` skill for substantive work in this repository when it is available. If the
   skill is unavailable in the current AI host, proceed with these repository instructions and
   state that the skill was not available; do not claim it was run.
@@ -38,9 +39,9 @@
 - `pnpm build` creates the Chromium extension. Build Firefox separately with
   `pnpm --filter @clearbrowse/extension build:firefox`. Browser build directories under
   `apps/extension/dist` are generated output and must not be committed.
-- CI runs format, lint, unit tests, typecheck, build, and the Chromium browser integration in that
-  order. For shared package/configuration changes, run the workspace-level checks; otherwise use the
-  narrowest affected package test and typecheck first.
+- CI runs format, native DNS/Windows Release checks, then TypeScript lint, unit tests, typecheck,
+  build, and the Chromium browser integration. For shared package/configuration changes, run the
+  workspace-level checks; otherwise use the narrowest affected package test and typecheck first.
 
 ## Architecture and ownership
 
@@ -62,12 +63,13 @@
     behavior.
 - The extension, including its content and background scripts, must remain usable without the DNS
   service, dashboard, or optional backend.
-- `apps/windows` and `apps/android` are planned native projects, not pnpm workspace packages.
-  `apps/dashboard` is a planned Vue application. Keep system networking in native owners, Vue UI in
-  the dashboard, and browser APIs in the extension. Do not move native code into the Node workspace
-  merely to share tooling.
-- `services/dns` and `backend/app` are planned boundaries. Any future DNS adapter may consume only
-  safe domain-representable rules; the optional FastAPI backend must never be required for filtering.
+- `apps/windows` owns Windows service lifecycle, DNS ownership, adapter control, and local status.
+  `services/dns` owns the platform-neutral .NET resolver. `apps/android` remains a planned native
+  project; `apps/dashboard` is a planned Vue application. These projects are not pnpm workspace
+  packages. Keep system networking in native owners, Vue UI in the dashboard, and browser APIs in
+  the extension.
+- `backend/app` is a planned optional boundary. DNS adapters consume only safe domain-representable
+  rules; the optional FastAPI backend must never be required for filtering.
 
 ## Safety and semantic invariants
 
