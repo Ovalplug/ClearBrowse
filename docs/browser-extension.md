@@ -72,7 +72,10 @@ local build directories and `.zip` files cannot be installed permanently.
 3. Keep `clearbrowse@ovalplug.github.io` unchanged in `manifest.firefox.json`; changing it creates a
    different extension for storage and upgrades.
 4. Keep `https://ovalplug.github.io/ClearBrowse/updates.json` published. Self-hosted installations
-   use the update manifest at this HTTPS URL for future versions.
+   use the update manifest at this HTTPS URL for future versions. GitHub Pages serves the files in
+   `site/`; the initial `site/updates.json` has no releases yet. For each signed release, add an
+   entry for the matching version and a stable HTTPS `update_link` to its signed `.xpi`, then deploy
+   the updated file. Do not point it at the unsigned ZIP.
 5. Wait for Mozilla signing, then download the signed `.xpi` from the submission page.
 6. Transfer the signed `.xpi` to the Android device.
 7. In Firefox, open **Settings**, then **About Firefox**.
@@ -82,6 +85,20 @@ local build directories and `.zip` files cannot be installed permanently.
 This packaging workflow does not sign or upload anything. AMO account credentials and submission
 approval remain explicit publisher actions. Firefox Android behavior is not claimed until the
 manual checks below pass on the actual device and Firefox version.
+
+### GitHub Pages hosting
+
+The repository deploys the static `site/` directory to GitHub Pages from the `main` branch using
+GitHub Actions. Enable it once in the repository settings: **Settings → Pages → Build and deployment
+→ Source → GitHub Actions**. After that, pushes changing `site/` deploy the site at
+`https://ovalplug.github.io/ClearBrowse/`, including the update manifest at
+`https://ovalplug.github.io/ClearBrowse/updates.json`.
+
+The checked-in update manifest starts with an empty update list, so it enables hosting but does not
+offer an update until a signed XPI URL and version are added. Keep each previous update entry until
+the oldest installed version no longer needs to discover a newer release. The URL in the installed
+manifest is effectively fixed: if the update-manifest URL changes, existing installations will not
+discover the new location automatically.
 
 ## Browser targets and limitations
 
