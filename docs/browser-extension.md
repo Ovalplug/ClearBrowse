@@ -42,11 +42,14 @@ From the repository root:
 pnpm install --frozen-lockfile
 pnpm build
 pnpm --filter @clearbrowse/extension build:firefox
+pnpm --filter @clearbrowse/extension package:firefox
 ```
 
 The Chromium package is written to `apps/extension/dist/chromium`; the Firefox package is written to
-`apps/extension/dist/firefox`. Load the directory containing `manifest.json` as an unpacked
-extension. Build output is generated and must not be committed.
+`apps/extension/dist/firefox`. The final command rebuilds and lints the Firefox package, then writes
+a versioned `.zip` to `apps/extension/dist/packages` for Mozilla signing. Load the directory
+containing `manifest.json` as an unpacked extension. Build output is generated and must not be
+committed.
 
 ### Load locally
 
@@ -54,17 +57,39 @@ extension. Build output is generated and must not be committed.
   choose `apps/extension/dist/chromium`.
 - **Edge:** Open `edge://extensions`, enable Developer mode, select **Load unpacked**, and choose
   `apps/extension/dist/chromium`.
-- **Firefox:** Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on**, and
-  choose `apps/extension/dist/firefox/manifest.json`. Temporary add-ons are removed when Firefox
-  exits.
+- **Firefox desktop:** Open `about:debugging#/runtime/this-firefox`, select **Load Temporary
+  Add-on**, and choose `apps/extension/dist/firefox/manifest.json`. Temporary add-ons are removed
+  when Firefox exits.
+
+### Install on Firefox for Android
+
+Release and beta builds of Firefox for Android require an extension signed by Mozilla. Unsigned
+local build directories and `.zip` files cannot be installed permanently.
+
+1. Run `pnpm --filter @clearbrowse/extension package:firefox`.
+2. In the AMO Developer Hub, submit the resulting versioned `.zip` as an unlisted
+   self-distributed extension.
+3. Keep `clearbrowse@ovalplug.github.io` unchanged in `manifest.firefox.json`; changing it creates a
+   different extension for storage and upgrades.
+4. Keep `https://ovalplug.github.io/ClearBrowse/updates.json` published. Self-hosted installations
+   use the update manifest at this HTTPS URL for future versions.
+5. Wait for Mozilla signing, then download the signed `.xpi` from the submission page.
+6. Transfer the signed `.xpi` to the Android device.
+7. In Firefox, open **Settings**, then **About Firefox**.
+8. Tap the Firefox logo five times to enable the hidden install menu.
+9. Open **Settings**, choose **Install Extension from File**, and select the signed `.xpi`.
+
+This packaging workflow does not sign or upload anything. AMO account credentials and submission
+approval remain explicit publisher actions. Firefox Android behavior is not claimed until the
+manual checks below pass on the actual device and Firefox version.
 
 ## Browser targets and limitations
 
 - **Chrome:** Chromium MV3 service worker, minimum version 120.
 - **Edge:** Uses the Chromium package; Edge-specific runtime behavior has not been verified.
-- **Firefox:** Separate MV3 manifest with module background scripts and a conservative minimum of
-  Firefox 128. The Gecko extension ID is a placeholder for local testing and must be replaced with
-  the publisher's assigned ID before distribution.
+- **Firefox:** Separate MV3 manifest with module background scripts and minimum versions of Firefox
+  140 on desktop and Firefox 142 on Android. These minimums cover the declared data-collection
+  metadata. The stable Gecko extension ID is used across updates.
 
 The Firefox background model and DNR API differ from Chromium. Separate manifests and bundles keep
 those differences explicit while sharing the same compiler and controller. Bundled Chromium is

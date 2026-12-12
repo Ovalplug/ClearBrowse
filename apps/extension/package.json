@@ -6,6 +6,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit && node scripts/build-extension.mjs chromium",
     "build:firefox": "tsc -p tsconfig.json --noEmit && node scripts/build-extension.mjs firefox",
+    "lint:firefox": "pnpm build:firefox && web-ext lint --source-dir dist/firefox --self-hosted --warnings-as-errors",
+    "package:firefox": "pnpm lint:firefox && web-ext build --source-dir dist/firefox --artifacts-dir dist/packages --overwrite-dest",
     "test:browser": "pnpm build && pnpm build:firefox && node scripts/browser-integration.mjs",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
@@ -15,11 +17,12 @@
     "@clearbrowse/config": "workspace:*",
     "@clearbrowse/cookies": "workspace:*",
     "@clearbrowse/rules": "workspace:*",
-    "@clearbrowse/site-cleanup": "workspace:*",
-    "@clearbrowse/shared": "workspace:*"
+    "@clearbrowse/shared": "workspace:*",
+    "@clearbrowse/site-cleanup": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "0.25.12",
-    "playwright": "1.57.0"
+    "playwright": "1.57.0",
+    "web-ext": "^10.10.0"
   }
 }
