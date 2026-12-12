@@ -125,6 +125,50 @@ The Firefox bundle is built separately because its Manifest V3 background entry 
 [docs/browser-extension.md](docs/browser-extension.md) before loading either package. The extension
 has not yet been verified in a real Chrome, Edge, or Firefox installation.
 
+## Releasing a Firefox update
+
+Firefox release and beta builds require Mozilla-signed extensions. ClearBrowse uses AMO only to
+sign the extension; the signed files and update manifest are hosted on GitHub Pages. Follow these
+steps for every Firefox release:
+
+1. Choose the next extension version. From the repository root, run `pnpm build` to increment the
+   patch version, or use `pnpm build --minor` / `pnpm build --major` when appropriate. This updates
+   the version in `apps/extension/package.json` and both browser manifests. Commit the version
+   change.
+2. Build the Firefox upload package:
+
+   ```powershell
+   pnpm --filter @clearbrowse/extension package:firefox
+   ```
+
+   The versioned ZIP will be in `apps/extension/dist/packages/`. Upload that ZIP in the [AMO
+   Developer Hub](https://addons.mozilla.org/developers/) as an **unlisted, self-distributed**
+   version. Do not submit the Chromium package.
+3. When Mozilla has signed it, download the signed `.xpi`. Keep the add-on ID
+   `clearbrowse@ovalplug.github.io` and update URL
+   `https://ovalplug.github.io/ClearBrowse/updates.json` unchanged.
+4. Copy the signed XPI into `site/releases/`, naming it with its version, for example
+   `site/releases/clearbrowse-1.3.7.xpi`. Add this version to `site/updates.json` under
+   `addons.clearbrowse@ovalplug.github.io.updates`. Use the direct Pages URL for `update_link`:
+
+   ```json
+   {
+     "version": "1.3.7",
+     "update_link": "https://ovalplug.github.io/ClearBrowse/releases/clearbrowse-1.3.7.xpi"
+   }
+   ```
+
+   Keep the existing entries in the `updates` array and append the new version. Replace `1.3.7`
+   above with the actual version. The version must match the signed XPI's manifest version.
+5. Commit the XPI and `site/updates.json`, then push to `main`. The **Deploy GitHub Pages** workflow
+   publishes them. Check that the XPI URL and `https://ovalplug.github.io/ClearBrowse/updates.json`
+   load successfully after deployment.
+
+Users who already installed the signed extension do not need to download each update from the site:
+Firefox checks the update manifest and installs a newer signed version automatically. For the first
+installation on Firefox for Android, send or download the signed XPI and follow the manual install
+steps in [docs/browser-extension.md](docs/browser-extension.md).
+
 The native DNS resolver is independent of the pnpm workspace:
 
 ```powershell
